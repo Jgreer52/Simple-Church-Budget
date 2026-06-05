@@ -1,0 +1,7 @@
+Place your app icon here as icon.ico (256x256 recommended).
+
+Free tools to create a .ico from a PNG:
+- https://www.icoconverter.com
+- https://favicon.io/favicon-converter/
+
+Recommended: use a simple cross or church icon in your brand colors.

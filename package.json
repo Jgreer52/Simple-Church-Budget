@@ -1,0 +1,61 @@
+{
+  "name": "simple-church-budget",
+  "version": "1.0.0",
+  "description": "Simple Church Budget — desktop app for Franklin Creek Baptist Church",
+  "main": "src/main/main.js",
+  "type": "module",
+  "scripts": {
+    "start": "concurrently \"vite --config vite.renderer.config.js\" \"wait-on http://localhost:5175 && electron .\"",
+    "copy-static": "node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist/'+f);console.log('copied',f)})\"",
+    "dist": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --win",
+    "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac"
+  },
+  "author": "Franklin Creek Baptist Church",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "sql.js": "^1.12.0",
+    "electron-store": "^8.1.0",
+    "google-auth-library": "^9.6.3"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.2",
+    "electron": "^29.1.0",
+    "electron-builder": "^24.13.3",
+    "vite": "^5.1.6",
+    "wait-on": "^7.2.0"
+  },
+  "build": {
+    "appId": "com.franklincreek.simplebudget",
+    "productName": "Simple Church Budget",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "src/main/**/*",
+      "src/shared/**/*",
+      "node_modules/sql.js/dist/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis",     "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ]
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["x64", "arm64"] }
+      ],
+      "category": "public.app-category.finance"
+    },
+    "dmg": {
+      "title": "Simple Church Budget"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

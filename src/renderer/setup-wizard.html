@@ -1,0 +1,732 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Setup Wizard</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px; color: #202124; background: #f0f2f5;
+  min-height: 100vh; display: flex; flex-direction: column;
+}
+
+/* ── Progress bar ─────────────────────────────────── */
+.progress-wrap {
+  background: white; border-bottom: 1px solid #e8eaed;
+  padding: 16px 24px 0;
+}
+.progress-steps {
+  display: flex; gap: 0; margin-bottom: 0;
+}
+.step-pill {
+  flex: 1; display: flex; flex-direction: column; align-items: center;
+  position: relative; padding-bottom: 14px; cursor: default;
+}
+.step-pill::after {
+  content: ''; position: absolute; top: 16px; left: 50%; right: -50%;
+  height: 2px; background: #e8eaed; z-index: 0;
+}
+.step-pill:last-child::after { display: none; }
+.step-dot {
+  width: 32px; height: 32px; border-radius: 50%; border: 2px solid #dadce0;
+  background: white; display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700; color: #80868b; position: relative; z-index: 1;
+  transition: all 0.2s;
+}
+.step-pill.done .step-dot   { background: #34a853; border-color: #34a853; color: white; }
+.step-pill.active .step-dot { background: #1a73e8; border-color: #1a73e8; color: white; }
+.step-pill.done::after      { background: #34a853; }
+.step-label {
+  font-size: 11px; color: #80868b; margin-top: 6px; text-align: center;
+  font-weight: 500; white-space: nowrap;
+}
+.step-pill.active .step-label { color: #1a73e8; font-weight: 600; }
+.step-pill.done  .step-label  { color: #34a853; }
+
+/* ── Main content area ────────────────────────────── */
+.wizard-body {
+  flex: 1; display: flex; align-items: flex-start; justify-content: center;
+  padding: 32px 16px 48px;
+}
+.card {
+  background: white; border-radius: 16px; padding: 32px;
+  width: 100%; max-width: 640px;
+  box-shadow: 0 2px 12px rgba(0,0,0,.08);
+}
+.card-icon { font-size: 40px; margin-bottom: 12px; }
+.card h2   { font-size: 22px; font-weight: 700; margin-bottom: 8px; color: #202124; }
+.card .subtitle { color: #5f6368; font-size: 14px; line-height: 1.6; margin-bottom: 24px; }
+
+/* ── Explainer box ────────────────────────────────── */
+.explainer {
+  background: #e8f0fe; border-radius: 10px; padding: 16px 18px;
+  margin-bottom: 24px; font-size: 13px; line-height: 1.65; color: #1a3a6b;
+}
+.explainer strong { display: block; margin-bottom: 4px; font-size: 14px; }
+.explainer + .explainer { margin-top: -12px; background: #e6f4ea; color: #1e4d2b; }
+
+/* ── Form fields ──────────────────────────────────── */
+.field { margin-bottom: 16px; }
+.field label {
+  display: block; font-size: 13px; font-weight: 600; color: #3c4043;
+  margin-bottom: 6px;
+}
+.field .hint { font-size: 12px; color: #80868b; margin-top: 4px; line-height: 1.5; }
+.field input, .field select {
+  width: 100%; padding: 11px 12px; border: 1px solid #dadce0;
+  border-radius: 8px; font-size: 15px; background: white; color: #202124;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.field input:focus, .field select:focus {
+  outline: none; border-color: #1a73e8;
+  box-shadow: 0 0 0 3px rgba(26,115,232,.15);
+}
+.field-row { display: flex; gap: 12px; }
+.field-row .field { flex: 1; }
+
+/* ── List items (accounts / funds) ───────────────── */
+.item-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.item-card {
+  display: flex; align-items: center; gap: 12px;
+  background: #f8f9fa; border: 1px solid #e8eaed; border-radius: 8px;
+  padding: 12px 14px;
+}
+.item-card .item-info { flex: 1; }
+.item-card .item-name { font-weight: 600; font-size: 14px; }
+.item-card .item-meta { font-size: 12px; color: #5f6368; margin-top: 2px; }
+.item-card .item-remove {
+  background: none; border: none; color: #80868b; cursor: pointer;
+  font-size: 18px; padding: 4px 8px; border-radius: 4px; line-height: 1;
+}
+.item-card .item-remove:hover { background: #fce8e6; color: #c5221f; }
+.add-form {
+  background: #f8f9fa; border: 1px dashed #dadce0; border-radius: 8px;
+  padding: 16px; margin-bottom: 8px;
+}
+.add-form h4 { font-size: 14px; font-weight: 600; margin-bottom: 12px; color: #3c4043; }
+
+/* ── Buttons ──────────────────────────────────────── */
+.btn-row { display: flex; gap: 10px; margin-top: 24px; }
+.btn {
+  padding: 12px 20px; border-radius: 8px; font-size: 15px; font-weight: 500;
+  cursor: pointer; border: none; transition: background 0.15s, opacity 0.15s;
+  min-width: 100px;
+}
+.btn-primary { background: #1a73e8; color: white; flex: 1; }
+.btn-primary:hover { background: #1765c8; }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-secondary { background: #f1f3f4; color: #3c4043; }
+.btn-secondary:hover { background: #e8eaed; }
+.btn-add {
+  background: none; border: 1px solid #1a73e8; color: #1a73e8;
+  border-radius: 8px; padding: 9px 16px; font-size: 14px; font-weight: 500;
+  cursor: pointer; display: flex; align-items: center; gap: 6px;
+  transition: background 0.15s;
+}
+.btn-add:hover { background: #e8f0fe; }
+
+/* ── Banners ──────────────────────────────────────── */
+.err-banner {
+  background: #fce8e6; border: 1px solid #f4b8b3; border-radius: 8px;
+  padding: 12px 14px; color: #c5221f; font-size: 13px; margin-top: 12px;
+}
+.ok-banner {
+  background: #e6f4ea; border: 1px solid #b7e1bf; border-radius: 8px;
+  padding: 12px 14px; color: #137333; font-size: 13px; margin-top: 12px;
+}
+.saving { color: #5f6368; font-style: italic; font-size: 13px; margin-top: 12px; }
+
+/* ── Skip link ────────────────────────────────────── */
+.skip-link {
+  text-align: center; margin-top: 16px; font-size: 13px; color: #80868b;
+}
+.skip-link a { color: #1a73e8; cursor: pointer; text-decoration: none; }
+.skip-link a:hover { text-decoration: underline; }
+
+/* ── Done screen ──────────────────────────────────── */
+.done-checks { list-style: none; margin: 16px 0 24px; }
+.done-checks li {
+  padding: 8px 0; border-bottom: 1px solid #e8eaed;
+  display: flex; align-items: center; gap: 10px; font-size: 14px;
+}
+.done-checks li:last-child { border-bottom: none; }
+.done-checks .ck { font-size: 18px; }
+</style>
+</head>
+<body>
+
+<!-- Progress bar -->
+<div class="progress-wrap">
+  <div class="progress-steps" id="progress">
+    <!-- rendered by JS -->
+  </div>
+</div>
+
+<div class="wizard-body">
+  <div class="card" id="card">
+    <div class="saving">Loading…</div>
+  </div>
+</div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────
+const state = {
+  step: 0,   // 0=welcome 1=accounts 2=funds 3=budget 4=done
+  accounts: [],
+  funds: [],
+  budgetYear: new Date().getFullYear(),
+  budgetCategories: [],   // [{code, name, items:[{code,name,budgeted}]}]
+}
+
+const STEPS = ['Welcome', 'Accounts', 'Funds', 'Budget', 'Done']
+
+// ── Router ────────────────────────────────────────────────────
+function goto(step) {
+  state.step = step
+  renderProgress()
+  const screens = [renderWelcome, renderAccounts, renderFunds, renderBudget, renderDone]
+  screens[step]()
+}
+
+function renderProgress() {
+  const el = document.getElementById('progress')
+  el.innerHTML = STEPS.map((label, i) => {
+    const cls = i < state.step ? 'done' : i === state.step ? 'active' : ''
+    const dot = i < state.step ? '✓' : i + 1
+    return `<div class="step-pill ${cls}">
+      <div class="step-dot">${dot}</div>
+      <div class="step-label">${label}</div>
+    </div>`
+  }).join('')
+}
+
+// ── Step 0: Welcome ───────────────────────────────────────────
+function renderWelcome() {
+  card(`
+    <div class="card-icon">⛪</div>
+    <h2>Welcome to Simple Church Budget</h2>
+    <p class="subtitle">
+      Let's get your budget system set up. This wizard walks you through the
+      four steps in the right order. It takes about 5 minutes.
+    </p>
+
+    <div class="explainer">
+      <strong>📋 Here's what we'll do:</strong>
+      <b>Step 1 — Accounts:</b> Tell the system which bank accounts you have
+      (e.g. your main checking account).<br><br>
+      <b>Step 2 — Funds:</b> Create the funds that live inside those accounts —
+      your General Fund, plus any designated funds (building, missions, etc.).<br><br>
+      <b>Step 3 — Budget:</b> Build your expense categories and set budgeted
+      amounts for the year.<br><br>
+      <b>Step 4 — Done!</b> Your system is ready to import bank statements and
+      track transactions.
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="goto(1)">Get Started →</button>
+    </div>
+  `)
+}
+
+// ── Step 1: Accounts ──────────────────────────────────────────
+function renderAccounts() {
+  const list = state.accounts.map((a, i) => `
+    <div class="item-card">
+      <div class="item-info">
+        <div class="item-name">${esc(a.name)}</div>
+        <div class="item-meta">Code: ${esc(a.code)} · ${esc(a.type || 'Checking')}</div>
+      </div>
+      <button class="item-remove" onclick="removeAccount(${i})" title="Remove">✕</button>
+    </div>
+  `).join('')
+
+  card(`
+    <div class="card-icon">🏦</div>
+    <h2>Step 1 — Bank Accounts</h2>
+    <p class="subtitle">
+      Add each bank account your church uses. Most churches have one main
+      checking account. You can add savings or investment accounts too.
+    </p>
+
+    <div class="explainer">
+      <strong>💡 Why accounts?</strong>
+      Accounts represent your actual bank accounts. In the next step, you'll
+      create <em>funds</em> that are assigned to these accounts. For example,
+      your General Fund and Building Fund might both live in the same checking
+      account — the fund system tracks the designated split.
+    </div>
+
+    <div class="item-list" id="account-list">${list}</div>
+
+    <div class="add-form" id="acct-form">
+      <h4>Add an account</h4>
+      <div class="field-row">
+        <div class="field">
+          <label>Account Name</label>
+          <input id="acct-name" type="text" placeholder="e.g. First Baptist Checking">
+          <div class="hint">A friendly name for this account.</div>
+        </div>
+        <div class="field" style="max-width:160px;">
+          <label>Code</label>
+          <input id="acct-code" type="text" placeholder="CHECKING" style="text-transform:uppercase;">
+          <div class="hint">Short all-caps ID. Use CHECKING for your main account.</div>
+        </div>
+      </div>
+      <div class="field">
+        <label>Account Type</label>
+        <select id="acct-type">
+          <option value="Checking">Checking</option>
+          <option value="Savings">Savings</option>
+          <option value="Investment">Investment</option>
+          <option value="CD">CD</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <button class="btn-add" onclick="addAccount()">+ Add Account</button>
+    </div>
+
+    <div id="acct-err"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="goto(0)">← Back</button>
+      <button class="btn btn-primary" id="acct-next"
+        onclick="saveAccountsAndNext()" ${state.accounts.length === 0 ? 'disabled' : ''}>
+        Next: Funds →
+      </button>
+    </div>
+    <div class="skip-link">
+      <a onclick="goto(2)">Skip for now — I'll add accounts later</a>
+    </div>
+  `)
+}
+
+function addAccount() {
+  const name = document.getElementById('acct-name').value.trim()
+  const code = document.getElementById('acct-code').value.trim().toUpperCase()
+  const type = document.getElementById('acct-type').value
+  const err  = document.getElementById('acct-err')
+
+  if (!name) { err.innerHTML = '<div class="err-banner">Account name is required.</div>'; return }
+  if (!code || !/^[A-Z0-9_]+$/.test(code)) {
+    err.innerHTML = '<div class="err-banner">Code must be letters, numbers, and underscores only (e.g. CHECKING).</div>'
+    return
+  }
+  if (state.accounts.some(a => a.code === code)) {
+    err.innerHTML = '<div class="err-banner">That code is already in use.</div>'
+    return
+  }
+  err.innerHTML = ''
+  state.accounts.push({ name, code, type })
+  renderAccounts()
+}
+
+function removeAccount(i) {
+  state.accounts.splice(i, 1)
+  renderAccounts()
+}
+
+async function saveAccountsAndNext() {
+  const btn = document.getElementById('acct-next')
+  btn.disabled = true
+  btn.textContent = 'Saving…'
+  try {
+    for (const a of state.accounts) {
+      await wizApi('consoleSaveAccount', { code: a.code, name: a.name, type: a.type, notes: '' })
+    }
+    goto(2)
+  } catch (err) {
+    document.getElementById('acct-err').innerHTML =
+      `<div class="err-banner">Save failed: ${esc(err.message)}</div>`
+    btn.disabled = false
+    btn.textContent = 'Next: Funds →'
+  }
+}
+
+// ── Step 2: Funds ─────────────────────────────────────────────
+function renderFunds() {
+  const accountOptions = state.accounts.map(a =>
+    `<option value="${esc(a.code)}">${esc(a.name)} (${esc(a.code)})</option>`
+  ).join('')
+
+  const list = state.funds.map((f, i) => `
+    <div class="item-card">
+      <div class="item-info">
+        <div class="item-name">${esc(f.name)}</div>
+        <div class="item-meta">
+          ${esc(f.code)} · ${esc(f.type)} ·
+          Starting balance: ${f.startingBalance ? '$' + Number(f.startingBalance).toLocaleString('en-US', {minimumFractionDigits:2}) : '$0.00'} ·
+          Account: ${esc(f.account)}
+        </div>
+      </div>
+      <button class="item-remove" onclick="removeFund(${i})" title="Remove">✕</button>
+    </div>
+  `).join('')
+
+  card(`
+    <div class="card-icon">💰</div>
+    <h2>Step 2 — Funds</h2>
+    <p class="subtitle">
+      Funds track the designated purpose of your money. Every dollar in your
+      accounts belongs to a fund.
+    </p>
+
+    <div class="explainer">
+      <strong>💡 Operating funds vs. designated funds</strong>
+      Your <b>General Fund</b> (code: FUND-GEN) is your operating fund — it
+      covers the day-to-day budget: salaries, utilities, supplies. It's where
+      undesignated offerings go.<br><br>
+      <b>Designated funds</b> are set aside for a specific purpose — a building
+      fund, missions fund, or youth camp fund. Donations to these funds can only
+      be spent on their stated purpose.
+    </div>
+
+    <div class="item-list" id="fund-list">${list}</div>
+
+    <div class="add-form">
+      <h4>Add a fund</h4>
+      <div class="field-row">
+        <div class="field">
+          <label>Fund Name</label>
+          <input id="fund-name" type="text" placeholder="e.g. General Fund">
+        </div>
+        <div class="field" style="max-width:180px;">
+          <label>Fund Code</label>
+          <input id="fund-code" type="text" placeholder="FUND-GEN">
+          <div class="hint">Must start with FUND-</div>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>Type</label>
+          <select id="fund-type">
+            <option value="General">General (operating)</option>
+            <option value="Designated">Designated</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Starting Balance ($)</label>
+          <input id="fund-bal" type="number" step="0.01" min="0" placeholder="0.00">
+          <div class="hint">Balance as of today (or your go-live date).</div>
+        </div>
+      </div>
+      ${state.accounts.length ? `
+      <div class="field">
+        <label>Bank Account</label>
+        <select id="fund-acct">${accountOptions}</select>
+        <div class="hint">Which bank account holds this fund's money?</div>
+      </div>` : `
+      <div class="field">
+        <label>Bank Account Code</label>
+        <input id="fund-acct" type="text" placeholder="CHECKING">
+        <div class="hint">Enter the account code (e.g. CHECKING).</div>
+      </div>`}
+      <button class="btn-add" onclick="addFund()">+ Add Fund</button>
+    </div>
+
+    <div id="fund-err"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="goto(1)">← Back</button>
+      <button class="btn btn-primary" id="fund-next"
+        onclick="saveFundsAndNext()" ${state.funds.length === 0 ? 'disabled' : ''}>
+        Next: Budget →
+      </button>
+    </div>
+    <div class="skip-link">
+      <a onclick="goto(3)">Skip for now — I'll add funds later</a>
+    </div>
+  `)
+}
+
+function addFund() {
+  const name    = document.getElementById('fund-name').value.trim()
+  const code    = document.getElementById('fund-code').value.trim().toUpperCase()
+  const type    = document.getElementById('fund-type').value
+  const bal     = document.getElementById('fund-bal').value
+  const acct    = document.getElementById('fund-acct').value.trim().toUpperCase()
+  const err     = document.getElementById('fund-err')
+
+  if (!name) { err.innerHTML = '<div class="err-banner">Fund name is required.</div>'; return }
+  if (!code.startsWith('FUND-') || !/^FUND-[A-Z0-9_]+$/.test(code)) {
+    err.innerHTML = '<div class="err-banner">Fund code must start with FUND- (e.g. FUND-GEN, FUND-BUILDING).</div>'
+    return
+  }
+  if (state.funds.some(f => f.code === code)) {
+    err.innerHTML = '<div class="err-banner">That fund code is already added.</div>'
+    return
+  }
+  if (!acct) { err.innerHTML = '<div class="err-banner">Please select or enter a bank account.</div>'; return }
+
+  err.innerHTML = ''
+  state.funds.push({ name, code, type, startingBalance: Number(bal) || 0, account: acct })
+  renderFunds()
+}
+
+function removeFund(i) {
+  state.funds.splice(i, 1)
+  renderFunds()
+}
+
+async function saveFundsAndNext() {
+  const btn = document.getElementById('fund-next')
+  btn.disabled = true
+  btn.textContent = 'Saving…'
+  try {
+    for (const f of state.funds) {
+      await wizApi('consoleSaveFund', f)
+    }
+    goto(3)
+  } catch (err) {
+    document.getElementById('fund-err').innerHTML =
+      `<div class="err-banner">Save failed: ${esc(err.message)}</div>`
+    btn.disabled = false
+    btn.textContent = 'Next: Budget →'
+  }
+}
+
+// ── Step 3: Budget ────────────────────────────────────────────
+function renderBudget() {
+  card(`
+    <div class="card-icon">📝</div>
+    <h2>Step 3 — Budget</h2>
+    <p class="subtitle">
+      Build your expense budget for ${state.budgetYear}. Organize expenses into
+      categories, then add line items under each category.
+    </p>
+
+    <div class="explainer">
+      <strong>💡 How the budget is organized</strong>
+      Categories are broad groupings (e.g. "1000 Personnel Expenses"). Line items
+      are specific budget lines within a category (e.g. "1010 Pastor's Salary",
+      "1020 Secretary"). Codes ending in 00 are category headers — all others are
+      line items.<br><br>
+      You can always edit or add to this later from the Edit Budget screen.
+    </div>
+
+    <div class="field" style="margin-bottom:20px;">
+      <label>Budget Year</label>
+      <select id="bud-year" onchange="state.budgetYear = parseInt(this.value)">
+        ${[0,1,2].map(i => {
+          const y = new Date().getFullYear() + i - 1
+          return `<option value="${y}" ${y === state.budgetYear ? 'selected' : ''}>${y}</option>`
+        }).join('')}
+      </select>
+    </div>
+
+    <div id="wiz-cats" style="margin-bottom:16px;"></div>
+
+    <div class="add-form">
+      <h4>Add a category</h4>
+      <div class="field-row">
+        <div class="field" style="max-width:130px;">
+          <label>Code</label>
+          <input id="cat-code" type="text" placeholder="1000">
+          <div class="hint">4+ digits ending in 00</div>
+        </div>
+        <div class="field">
+          <label>Category Name</label>
+          <input id="cat-name" type="text" placeholder="e.g. Personnel Expenses">
+        </div>
+      </div>
+      <button class="btn-add" onclick="wizAddCategory()">+ Add Category</button>
+    </div>
+
+    <div id="bud-err"></div>
+    <div class="btn-row">
+      <button class="btn btn-secondary" onclick="goto(2)">← Back</button>
+      <button class="btn btn-primary" id="bud-next" onclick="saveBudgetAndNext()">
+        Save &amp; Finish →
+      </button>
+    </div>
+    <div class="skip-link">
+      <a onclick="goto(4)">Skip — I'll set up the budget later</a>
+    </div>
+  `)
+  renderWizCats()
+}
+
+function renderWizCats() {
+  const el = document.getElementById('wiz-cats')
+  if (!el) return
+  if (!state.budgetCategories.length) {
+    el.innerHTML = '<p style="color:#5f6368; font-size:13px; padding:8px 0;">No categories yet. Click "+ Add Category" to start.</p>'
+    return
+  }
+  el.innerHTML = state.budgetCategories.map((cat, ci) => `
+    <div style="background:#e8f0fe; border-radius:10px; padding:12px 14px; margin-bottom:8px;">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span style="font-size:11px; font-weight:700; color:#1967d2; background:#d2e3fc;
+          padding:2px 8px; border-radius:10px;">${esc(cat.code)}</span>
+        <span style="font-weight:600; font-size:15px; flex:1;">${esc(cat.name)}</span>
+        <button onclick="wizRemoveCat(${ci})"
+          style="background:none; border:none; color:#c5221f; cursor:pointer; font-size:16px; padding:2px 6px;">✕</button>
+      </div>
+      ${cat.items.map((item, ii) => `
+        <div style="display:flex; align-items:center; gap:8px; padding:6px 0 6px 8px; border-top:1px solid #c5d8f8;">
+          <span style="font-size:11px; color:#5f6368; width:40px;">${esc(item.code)}</span>
+          <span style="flex:1; font-size:14px;">${esc(item.name)}</span>
+          <span style="font-size:13px; color:#137333; font-weight:600; white-space:nowrap;">
+            ${item.budgeted ? '$' + Number(item.budgeted).toLocaleString('en-US', {minimumFractionDigits:2}) : '—'}
+          </span>
+          <button onclick="wizRemoveItem(${ci},${ii})"
+            style="background:none; border:none; color:#80868b; cursor:pointer; font-size:14px; padding:2px 6px;">✕</button>
+        </div>
+      `).join('')}
+      <div style="margin-top:8px; display:flex; gap:8px; align-items:center;">
+        <input id="icode-${ci}" type="text" placeholder="Code" maxlength="6"
+          style="width:70px; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">
+        <input id="iname-${ci}" type="text" placeholder="Line item name"
+          style="flex:1; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">
+        <input id="ibud-${ci}" type="number" step="0.01" placeholder="$0"
+          style="width:80px; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">
+        <button onclick="wizAddItem(${ci})"
+          style="background:#1a73e8; color:white; border:none; border-radius:6px;
+            padding:7px 12px; font-size:13px; cursor:pointer; white-space:nowrap;">
+          + Add
+        </button>
+      </div>
+    </div>
+  `).join('')
+}
+
+function wizAddCategory() {
+  const code = (document.getElementById('cat-code').value || '').trim()
+  const name = (document.getElementById('cat-name').value || '').trim()
+  const err  = document.getElementById('bud-err')
+
+  if (!code || !/^\d{4,}$/.test(code) || !code.endsWith('00')) {
+    err.innerHTML = '<div class="err-banner">Category code must be 4+ digits ending in 00 (e.g. 1000, 2000).</div>'
+    return
+  }
+  if (!name) {
+    err.innerHTML = '<div class="err-banner">Category name is required.</div>'
+    return
+  }
+  if (state.budgetCategories.some(c => c.code === code)) {
+    err.innerHTML = '<div class="err-banner">That code is already in use.</div>'
+    return
+  }
+  err.innerHTML = ''
+  state.budgetCategories.push({ code, name, items: [] })
+  state.budgetCategories.sort((a, b) => parseInt(a.code) - parseInt(b.code))
+  document.getElementById('cat-code').value = ''
+  document.getElementById('cat-name').value = ''
+  renderWizCats()
+}
+
+function wizRemoveCat(ci) {
+  state.budgetCategories.splice(ci, 1)
+  renderWizCats()
+}
+
+function wizAddItem(ci) {
+  const code = document.getElementById(`icode-${ci}`).value.trim()
+  const name = document.getElementById(`iname-${ci}`).value.trim()
+  const bud  = document.getElementById(`ibud-${ci}`).value
+  const err  = document.getElementById('bud-err')
+
+  if (!code || !/^\d+$/.test(code)) {
+    err.innerHTML = '<div class="err-banner">Line item code must be numeric (e.g. 1010).</div>'; return
+  }
+  if (code.endsWith('00')) {
+    err.innerHTML = '<div class="err-banner">Line item codes cannot end in 00 — those are category codes.</div>'; return
+  }
+  if (!name) {
+    err.innerHTML = '<div class="err-banner">Name is required.</div>'; return
+  }
+  const allCodes = state.budgetCategories.flatMap(c => [c.code, ...c.items.map(i => i.code)])
+  if (allCodes.includes(code)) {
+    err.innerHTML = `<div class="err-banner">Code ${esc(code)} is already in use.</div>`; return
+  }
+  err.innerHTML = ''
+  state.budgetCategories[ci].items.push({ code, name, budgeted: Number(bud) || 0 })
+  renderWizCats()
+}
+
+function wizRemoveItem(ci, ii) {
+  state.budgetCategories[ci].items.splice(ii, 1)
+  renderWizCats()
+}
+
+async function saveBudgetAndNext() {
+  if (!state.budgetCategories.length) { goto(4); return }
+
+  const btn = document.getElementById('bud-next')
+  btn.disabled = true
+  btn.textContent = 'Saving…'
+
+  try {
+    await wizApi('consoleBudgetSetupNew', {
+      year: state.budgetYear,
+      categories: state.budgetCategories,
+    })
+    goto(4)
+  } catch (err) {
+    document.getElementById('bud-err').innerHTML =
+      `<div class="err-banner">Save failed: ${esc(err.message)}</div>`
+    btn.disabled = false
+    btn.textContent = 'Save &amp; Finish →'
+  }
+}
+
+// ── Step 4: Done ──────────────────────────────────────────────
+function renderDone() {
+  const checks = [
+    state.accounts.length ? `✅ ${state.accounts.length} bank account${state.accounts.length > 1 ? 's' : ''} added` : '⬜ Accounts (skipped — add later in Manage Accounts)',
+    state.funds.length    ? `✅ ${state.funds.length} fund${state.funds.length > 1 ? 's' : ''} created` : '⬜ Funds (skipped — add later in Manage Funds)',
+    state.budgetCategories.length ? `✅ ${state.budgetYear} budget created with ${state.budgetCategories.length} categories` : '⬜ Budget (skipped — add later in Edit Budget)',
+  ]
+
+  card(`
+    <div class="card-icon">🎉</div>
+    <h2>You're all set!</h2>
+    <p class="subtitle">Your budget system is ready. Here's what was set up:</p>
+
+    <ul class="done-checks">
+      ${checks.map(c => `<li><span class="ck">${c.slice(0,2)}</span> ${esc(c.slice(3))}</li>`).join('')}
+    </ul>
+
+    <div class="explainer">
+      <strong>📋 Your monthly workflow</strong>
+      1. <b>Import Bank Statement</b> — upload your bank's CSV file each month.<br>
+      2. <b>Review Transactions</b> — categorize anything that wasn't auto-matched.<br>
+      3. <b>Reconcile Statement</b> — enter your month-end bank balance.<br>
+      4. <b>Generate Report</b> — run your monthly financial report.
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" onclick="finishSetup()">
+        Open Budget Console →
+      </button>
+    </div>
+  `)
+}
+
+function finishSetup() {
+  // Signal the renderer to switch to the main console
+  window._wizardComplete = true
+  if (window.onWizardComplete) window.onWizardComplete()
+}
+
+// ── Utilities ─────────────────────────────────────────────────
+function card(html) {
+  document.getElementById('card').innerHTML = html
+}
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;')
+}
+
+async function wizApi(fn, ...args) {
+  const result = await window.api.sheets(fn, ...args)
+  if (!result.ok) throw new Error(result.error || 'Unknown error')
+  return result.data
+}
+
+// ── Boot ──────────────────────────────────────────────────────
+goto(0)
+</script>
+</body>
+</html>

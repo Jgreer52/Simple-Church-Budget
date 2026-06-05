@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  /* All rules scoped to #split-dialog-panel so they don't leak into Console.html */
+  #split-dialog-panel {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    padding: 16px;
+    color: #202124;
+  }
+  #split-dialog-panel h2 { margin: 0 0 4px 0; font-size: 18px; }
+  #split-dialog-panel .sd-header { background: #f8f9fa; border-radius: 8px; padding: 12px; margin-bottom: 14px; }
+  #split-dialog-panel .sd-header .date { color: #5f6368; font-size: 12px; }
+  #split-dialog-panel .sd-header .desc { font-weight: 600; margin: 4px 0; word-break: break-word; }
+  #split-dialog-panel .sd-header .amount { font-size: 22px; font-weight: 700; }
+  #split-dialog-panel .sd-header .amount.income  { color: #137333; }
+  #split-dialog-panel .sd-header .amount.expense { color: #c5221f; }
+  #split-dialog-panel .alloc-scroll { max-height: 200px; overflow-y: auto; margin-bottom: 4px; }
+  #split-dialog-panel .alloc-table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
+  #split-dialog-panel .alloc-table td { padding: 4px 4px; vertical-align: middle; }
+  #split-dialog-panel .alloc-table select {
+    width: 100%; padding: 6px; border: 1px solid #c4c7c5;
+    border-radius: 4px; font-size: 13px;
+  }
+  #split-dialog-panel .alloc-table input {
+    width: 90px; padding: 6px; border: 1px solid #c4c7c5;
+    border-radius: 4px; font-size: 13px; text-align: right;
+  }
+  #split-dialog-panel .alloc-table .remove {
+    background: none; border: 0; color: #c5221f; cursor: pointer;
+    font-size: 16px; padding: 4px; width: auto;
+  }
+  #split-dialog-panel .sd-summary {
+    display: flex; justify-content: space-between; padding: 8px 4px;
+    border-top: 1px solid #e8eaed; font-size: 13px;
+  }
+  #split-dialog-panel .sd-summary .label { color: #5f6368; }
+  #split-dialog-panel .sd-summary .ok { color: #137333; font-weight: 600; }
+  #split-dialog-panel .sd-summary .err { color: #c5221f; font-weight: 600; }
+  #split-dialog-panel .sd-actions { display: flex; gap: 8px; margin-top: 16px; }
+  #split-dialog-panel button {
+    background: #1a73e8; color: white; border: 0; border-radius: 4px;
+    padding: 8px 16px; font-size: 13px; cursor: pointer; flex: 1;
+  }
+  #split-dialog-panel button:hover { background: #1765c8; }
+  #split-dialog-panel button:disabled { background: #c4c7c5; cursor: not-allowed; }
+  #split-dialog-panel button.secondary { background: #f1f3f4; color: #1a73e8; }
+  #split-dialog-panel button.secondary:hover { background: #e8eaed; }
+  #split-dialog-panel button.add {
+    background: #f1f3f4; color: #1a73e8; padding: 6px 10px;
+    width: auto; flex: none; font-size: 12px;
+  }
+  #split-dialog-panel .err-msg {
+    color: #c5221f; padding: 8px; background: #fce8e6;
+    border-radius: 4px; margin-top: 8px; font-size: 12px;
+  }
+</style>
+</head>
+<body>
+<h2>Split Transaction</h2>
+<div class="sd-header" id="sd-header">Loading…</div>
+
+<div class="alloc-scroll">
+<table class="alloc-table" id="sd-allocTable">
+  <thead>
+    <tr>
+      <td style="color:#5f6368; font-size:12px;">Fund / Category</td>
+      <td style="color:#5f6368; font-size:12px; text-align:right;">Amount</td>
+      <td></td>
+    </tr>
+  </thead>
+  <tbody id="sd-allocBody"></tbody>
+</table>
+</div>
+<button class="add" id="sd-addRowBtn">+ Add row</button>
+
+<div class="sd-summary">
+  <span class="label">Total</span>
+  <span id="sd-summary"></span>
+</div>
+
+<div class="sd-actions">
+  <button class="secondary" id="sd-cancelBtn">Cancel</button>
+  <button id="sd-saveBtn">Save split</button>
+</div>
+
+<div id="sd-errorMsg"></div>
+
+<script>
+(function () {
+  var target      = null;
+  var categories  = null;
+  var allocations = [];
+
+  // Load transaction details and category list in parallel
+  google.script.run
+    .withSuccessHandler(onLoadTarget)
+    .withFailureHandler(function (e) { showError('Could not load transaction: ' + (e.message || e)); })
+    .getSplitTarget();
+  google.script.run
+    .withSuccessHandler(onLoadCats)
+    .withFailureHandler(function (e) { showError('Could not load categories: ' + (e.message || e)); })
+    .getCategoryOptions();
+
+  // Static button handlers — attached here to avoid global function names
+  document.getElementById('sd-addRowBtn').addEventListener('click', function () { addRow(); });
+  document.getElementById('sd-saveBtn').addEventListener('click',   function () { save(); });
+  document.getElementById('sd-cancelBtn').addEventListener('click', function () { cancel(); });
+
+  // ── Callbacks ─────────────────────────────────────────────────
+
+  function onLoadTarget(t) {
+    target = t;
+    var isIncome = Number(t.amount) < 0;
+    var amtClass = isIncome ? 'income' : 'expense';
+    var amtLabel = (isIncome ? 'Income: +' : 'Expense: ') + formatAmount(t.amount);
+    document.getElementById('sd-header').innerHTML =
+      '<div class="date">'  + escapeHtml(t.date)        + '</div>' +
+      '<div class="desc">'  + escapeHtml(t.description) + '</div>' +
+      '<div class="amount ' + amtClass + '">' + escapeHtml(amtLabel) + '</div>';
+    maybeInit();
+  }
+
+  function onLoadCats(c) { categories = c; maybeInit(); }
+
+  function maybeInit() {
+    if (!target || !categories) return;
+    var isIncome    = Number(target.amount) < 0;
+    var defaultCode = isIncome ? 'FUND-GEN' : '';
+    allocations = [{ code: defaultCode, amount: Math.abs(Number(target.amount)).toFixed(2) }];
+    render();
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────
+
+  function render() {
+    var tbody = document.getElementById('sd-allocBody');
+    tbody.innerHTML = allocations.map(function (a, i) {
+      return '<tr>' +
+        '<td>' + buildSelect(a.code, i) + '</td>' +
+        '<td><input type="number" step="0.01" value="' + escapeAttr(a.amount) +
+          '" class="sd-amt" data-idx="' + i + '"></td>' +
+        '<td>' + (allocations.length > 1
+          ? '<button class="remove sd-remove" data-idx="' + i + '">✕</button>'
+          : '') +
+        '</td>' +
+      '</tr>';
+    }).join('');
+
+    // Wire up dynamic elements with event listeners (no global function refs needed)
+    tbody.querySelectorAll('select').forEach(function (sel) {
+      sel.addEventListener('change', function () {
+        updateCode(Number(this.dataset.idx), this.value);
+      });
+    });
+    tbody.querySelectorAll('.sd-amt').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        updateAmount(Number(this.dataset.idx), this.value);
+      });
+    });
+    tbody.querySelectorAll('.sd-remove').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        removeRow(Number(this.dataset.idx));
+      });
+    });
+
+    updateSummary();
+  }
+
+  function buildSelect(selectedCode, idx) {
+    var html = '<select data-idx="' + idx + '">';
+    html += '<option value="">— select —</option>';
+    if (categories.funds && categories.funds.length) {
+      html += '<optgroup label="Funds">';
+      categories.funds.forEach(function (f) {
+        html += '<option value="' + escapeAttr(f.code) + '"' +
+          (f.code === selectedCode ? ' selected="selected"' : '') + '>' +
+          escapeHtml(f.name) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    if (categories.expenses && categories.expenses.length) {
+      html += '<optgroup label="Expense Categories">';
+      categories.expenses.forEach(function (e) {
+        html += '<option value="' + escapeAttr(e.code) + '"' +
+          (e.code === selectedCode ? ' selected="selected"' : '') + '>' +
+          escapeHtml(e.code + ' — ' + e.name) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    html += '<optgroup label="Other">';
+    html += '<option value="MISC"' + ('MISC' === selectedCode ? ' selected="selected"' : '') +
+      '>Miscellaneous Expense</option>';
+    html += '</optgroup>';
+    html += '</select>';
+    return html;
+  }
+
+  // ── Data mutations ─────────────────────────────────────────────
+
+  function updateCode(i, v)   { allocations[i].code   = v; updateSummary(); }
+  function updateAmount(i, v) { allocations[i].amount = v; updateSummary(); }
+  function addRow()           { allocations.push({ code: '', amount: '0.00' }); render(); }
+  function removeRow(i)       { allocations.splice(i, 1); render(); }
+
+  function updateSummary() {
+    var total   = Math.abs(Number(target.amount));
+    var sum     = allocations.reduce(function (s, a) { return s + (Number(a.amount) || 0); }, 0);
+    var diff    = +(total - sum).toFixed(2);
+    var sumEl   = document.getElementById('sd-summary');
+    if (Math.abs(diff) < 0.005) {
+      sumEl.innerHTML = '<span class="ok">' + formatAmount(sum) + ' / ' + formatAmount(total) + ' ✓</span>';
+    } else {
+      sumEl.innerHTML = '<span class="err">' + formatAmount(sum) + ' / ' + formatAmount(total) +
+        ' (off by ' + formatAmount(diff) + ')</span>';
+    }
+    document.getElementById('sd-saveBtn').disabled = false;
+  }
+
+  // ── Save / cancel ──────────────────────────────────────────────
+
+  function save() {
+    document.getElementById('sd-errorMsg').innerHTML = '';
+    var sign    = Number(target.amount) < 0 ? -1 : 1;
+    var payload = allocations
+      .filter(function (a) { return a.code && Number(a.amount) !== 0; })
+      .map(function (a)    { return { code: a.code, amount: sign * Math.abs(Number(a.amount)) }; });
+    if (!payload.length) { showError('Add at least one allocation with an amount.'); return; }
+    document.getElementById('sd-saveBtn').disabled = true;
+    google.script.run
+      .withSuccessHandler(onSaved)
+      .withFailureHandler(onError)
+      .saveSplit(payload);
+  }
+
+  function onSaved() {
+    // showTreasurerConsole is intercepted by the shim to close the modal
+    google.script.run
+      .withSuccessHandler(function () { google.script.host.close(); })
+      .withFailureHandler(function () { google.script.host.close(); })
+      .showTreasurerConsole();
+  }
+  function onError(err) {
+    showError(err.message || String(err));
+    document.getElementById('sd-saveBtn').disabled = false;
+  }
+
+  function cancel() {
+    google.script.run
+      .withSuccessHandler(function () { google.script.host.close(); })
+      .withFailureHandler(function () { google.script.host.close(); })
+      .showTreasurerConsole();
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────
+
+  function showError(m) {
+    document.getElementById('sd-errorMsg').innerHTML =
+      '<div class="err-msg">' + escapeHtml(m) + '</div>';
+  }
+  function formatAmount(n) {
+    return '$' + Math.abs(Number(n)).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+    });
+  }
+  function escapeAttr(s) { return escapeHtml(s); }
+
+})();
+</script>
+</body>
+</html>

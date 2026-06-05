@@ -1,0 +1,2881 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  /* Mobile-friendly polish: 15px base, taller touch targets (44px+),
+     more generous spacing. Designed to be comfortable on phones without
+     sacrificing desktop layout. */
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+                     "Helvetica Neue", Arial, sans-serif;
+         font-size: 15px; color: #202124; margin: 0; padding: 0;
+         background: #ffffff; -webkit-text-size-adjust: 100%; line-height: 1.4; }
+  h1 { font-size: 20px; margin: 0 0 6px 0; font-weight: 700; }
+  h2 { font-size: 16px; margin: 18px 0 8px 0; font-weight: 600; }
+  p  { margin: 0 0 10px 0; line-height: 1.45; }
+
+  .screen { padding: 16px 16px 32px 16px; }
+  .screen.hidden { display: none; }
+  .topbar { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; padding-top: 4px; }
+  .back-btn {
+    background: none; border: 0; color: #1a73e8;
+    padding: 10px 10px 10px 0; cursor: pointer;
+    font-size: 15px; font-weight: 500;
+    min-height: 44px;
+  }
+  .back-btn:hover { text-decoration: underline; }
+
+  .status-card { background: #f8f9fa; border-radius: 10px; padding: 14px 16px;
+                 margin-bottom: 18px; border: 1px solid #e8eaed; }
+  .status-card .label { color: #5f6368; font-size: 13px; text-transform: uppercase;
+                        letter-spacing: 0.4px; margin-bottom: 8px; font-weight: 600; }
+  .status-row { display: flex; justify-content: space-between; align-items: center;
+                padding: 8px 0; font-size: 15px; }
+  .status-row + .status-row { border-top: 1px solid #e8eaed; }
+  .status-row .key   { color: #5f6368; }
+  .status-row .value { font-weight: 600; }
+  .badge {
+    display: inline-block; background: #ea4335; color: white;
+    border-radius: 999px; padding: 3px 11px; font-size: 13px; font-weight: 700;
+  }
+  .badge.ok { background: #34a853; }
+  .badge.muted { background: #80868b; }
+
+  .tile-grid { display: flex; flex-direction: column; gap: 10px; }
+  .tile {
+    display: flex; align-items: center; gap: 14px;
+    background: #ffffff; border: 1px solid #dadce0; border-radius: 10px;
+    padding: 16px 14px; cursor: pointer; text-align: left; width: 100%;
+    font-size: 16px; font-weight: 500; color: #202124;
+    transition: background 0.1s, border-color 0.1s;
+    min-height: 56px;
+  }
+  .tile:hover { background: #f1f3f4; border-color: #c4c7c5; }
+  .tile:active { background: #e8eaed; }
+  .tile .icon { font-size: 24px; line-height: 1; flex: 0 0 auto; }
+  .tile .label { flex: 1; }
+
+  .footer { margin-top: 20px; padding-top: 16px; border-top: 1px solid #e8eaed;
+            display: flex; justify-content: space-between; align-items: center; }
+  .footer .build { font-size: 12px; color: #80868b; }
+  .gear { background: none; border: 0; cursor: pointer; font-size: 20px;
+          padding: 8px 12px; color: #5f6368; min-height: 44px; min-width: 44px; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 13px; color: #5f6368; margin-bottom: 6px;
+                 font-weight: 500; }
+  .field input[type=text],
+  .field input[type=date],
+  .field input[type=number],
+  .field input[type=file],
+  .field select {
+    width: 100%; padding: 12px; border: 1px solid #c4c7c5;
+    border-radius: 6px; font-size: 16px; background: white;
+    min-height: 44px;
+  }
+  .field input:focus, .field select:focus {
+    outline: 2px solid #1a73e8; outline-offset: -1px; border-color: transparent;
+  }
+  .radio-row { display: flex; gap: 18px; padding: 6px 0; }
+  .radio-row label { display: flex; align-items: center; gap: 8px;
+                     font-size: 15px; color: #202124; cursor: pointer;
+                     min-height: 32px; }
+  .radio-row input[type=radio] { width: 18px; height: 18px; margin: 0; }
+
+  button.primary {
+    background: #1a73e8; color: white; border: 0; border-radius: 6px;
+    padding: 14px 16px; font-size: 15px; font-weight: 500; cursor: pointer;
+    width: 100%; margin-top: 10px;
+    min-height: 48px;
+  }
+  button.primary:hover { background: #1765c8; }
+  button.primary:disabled { background: #c4c7c5; cursor: not-allowed; }
+  button.secondary {
+    background: #f1f3f4; color: #1a73e8; border: 0; border-radius: 6px;
+    padding: 13px 16px; font-size: 15px; font-weight: 500; cursor: pointer;
+    width: 100%; margin-top: 10px;
+    min-height: 46px;
+  }
+  button.secondary:hover { background: #e8eaed; }
+
+  .err-banner { background: #fce8e6; border: 1px solid #f4b8b3; border-radius: 6px;
+                padding: 12px; margin: 12px 0; color: #c5221f; font-size: 14px; }
+  .ok-banner  { background: #e6f4ea; border: 1px solid #b7e1bf; border-radius: 6px;
+                padding: 12px; margin: 12px 0; color: #1e8e3e; font-size: 14px; }
+  .stub-card  { background: #fff8e1; border: 1px solid #fce293; border-radius: 10px;
+                padding: 18px; font-size: 15px; line-height: 1.5; }
+  .stub-card .stub-title { font-weight: 700; margin-bottom: 8px; }
+
+  .fund-list { display: flex; flex-direction: column; gap: 8px; }
+  .fund-row {
+    display: flex; justify-content: space-between; align-items: center;
+    background: white; border: 1px solid #dadce0; border-radius: 8px;
+    padding: 14px; cursor: pointer; text-align: left; width: 100%;
+    transition: background 0.1s;
+    min-height: 56px;
+  }
+  .fund-row:hover { background: #f1f3f4; }
+  .fund-row .name { font-weight: 500; font-size: 15px; }
+  .fund-row .meta { font-size: 12px; color: #80868b; margin-top: 2px; }
+  .fund-row .bal { font-weight: 700; font-size: 16px; color: #137333; }
+  .fund-row .bal.neg { color: #c5221f; }
+  .add-fund-btn {
+    background: #f1f3f4; border: 1px dashed #c4c7c5; color: #1a73e8;
+    border-radius: 8px; padding: 14px; cursor: pointer; width: 100%;
+    font-size: 15px; font-weight: 500; margin-top: 10px;
+    min-height: 48px;
+  }
+  .add-fund-btn:hover { background: #e8eaed; }
+
+  .loading { color: #5f6368; font-style: italic; padding: 12px 0; font-size: 14px; }
+
+  /* On very narrow viewports (typical phone in a sidebar), prefer slightly
+     larger touch targets and bigger inputs. iOS won't auto-zoom into 16px+
+     inputs, which is the main reason we already use 16px on form fields. */
+  @media (max-width: 360px) {
+    body { font-size: 16px; }
+    .screen { padding: 18px 14px 32px 14px; }
+    h1 { font-size: 22px; }
+    .tile { padding: 18px 14px; font-size: 16px; min-height: 60px; }
+    .tile .icon { font-size: 26px; }
+    button.primary, button.secondary { min-height: 52px; padding: 15px 16px; }
+  }
+
+  /* ── Budget Editor & Setup ───────────────────────────────────────── */
+  .setup-option {
+    display: block; width: 100%; text-align: left;
+    background: white; border: 2px solid #dadce0; border-radius: 12px;
+    padding: 18px; cursor: pointer; margin-bottom: 12px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .setup-option:hover { border-color: #1a73e8; background: #f8f9ff; }
+  .setup-option .opt-icon { font-size: 28px; margin-bottom: 6px; }
+  .setup-option .opt-title { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: #202124; }
+  .setup-option .opt-desc  { font-size: 13px; color: #5f6368; line-height: 1.45; }
+
+  .budget-section { margin-bottom: 12px; }
+  .budget-cat-card {
+    background: #e8f0fe; border-radius: 10px; padding: 12px 14px;
+  }
+  .budget-cat-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 6px;
+  }
+  .budget-cat-code {
+    font-size: 11px; font-weight: 700; color: #1967d2;
+    background: #d2e3fc; padding: 2px 8px; border-radius: 10px; flex: 0 0 auto;
+  }
+  .budget-cat-name { font-weight: 600; font-size: 15px; flex: 1; }
+  .bud-edit-btn {
+    background: none; border: 0; color: #1a73e8; cursor: pointer;
+    font-size: 12px; padding: 4px 8px; border-radius: 4px; min-height: 30px; flex: 0 0 auto;
+  }
+  .bud-edit-btn:hover { background: rgba(26,115,232,0.1); }
+  .bud-edit-btn.danger { color: #c5221f; }
+  .bud-edit-btn.danger:hover { background: #fce8e6; }
+
+  .budget-item-row {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 0 7px 8px; border-top: 1px solid #c5d8f8;
+  }
+  .budget-item-code { font-size: 11px; color: #5f6368; width: 38px; flex: 0 0 auto; }
+  .budget-item-name { flex: 1; font-size: 14px; }
+  .budget-item-amt  { font-size: 13px; color: #137333; font-weight: 600; white-space: nowrap; }
+
+  .add-item-btn {
+    display: block; width: calc(100% - 8px); margin: 6px 0 0 8px;
+    background: none; border: 1px dashed #a8c4f5; color: #1a73e8;
+    border-radius: 6px; padding: 6px 10px; cursor: pointer;
+    font-size: 13px; text-align: left; min-height: 34px;
+  }
+  .add-item-btn:hover { background: rgba(26,115,232,0.06); }
+
+  .wiz-cat-card {
+    background: #e8f0fe; border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+  }
+  .setup-banner {
+    background: #fff8e1; border: 1px solid #fde293; border-radius: 10px;
+    padding: 14px 16px; margin-bottom: 16px;
+  }
+  .setup-banner .sb-title { font-weight: 700; margin-bottom: 4px; font-size: 15px; }
+  .setup-banner .sb-desc  { font-size: 13px; color: #5c4400; margin-bottom: 10px; }
+
+</style>
+</head>
+<body>
+
+<!-- ========== HOME ========== -->
+<div class="screen" id="screen-home">
+  <h1>Treasurer Console</h1>
+  <p style="color: #5f6368; font-size: 13px; margin-bottom: 14px;">
+    Pick a task to get started.
+  </p>
+
+  <div class="status-card">
+    <div class="label">Status</div>
+    <div id="status-list"><div class="loading">Loading…</div></div>
+  </div>
+
+  <div class="tile-grid">
+    <button class="tile" onclick="goto('add-txn')">
+      <span class="icon">➕</span><span class="label">Add Transaction</span>
+    </button>
+    <button class="tile" onclick="goto('import')">
+      <span class="icon">📥</span><span class="label">Import Bank Statement</span>
+    </button>
+    <button class="tile" onclick="goto('review')">
+      <span class="icon">✅</span><span class="label">Review Transactions</span>
+      <span id="review-badge" class="badge" style="display:none;">0</span>
+    </button>
+    <button class="tile" onclick="goto('reconcile')">
+      <span class="icon">🏦</span><span class="label">Reconcile Statement</span>
+    </button>
+    <button class="tile" onclick="goto('funds')">
+      <span class="icon">💰</span><span class="label">Manage Funds</span>
+    </button>
+    <button class="tile" onclick="goto('accounts')">
+      <span class="icon">🏦</span><span class="label">Manage Accounts</span>
+    </button>
+    <button class="tile" onclick="goto('report')">
+      <span class="icon">📊</span><span class="label">Generate Report</span>
+    </button>
+    <button class="tile" onclick="goto('budget')">
+      <span class="icon">📝</span><span class="label">Edit Budget</span>
+    </button>
+  </div>
+
+
+  <div id="home-setup-banner" class="setup-banner" style="display:none;">
+    <div class="sb-title">⚠️ System not yet set up</div>
+    <div class="sb-desc">The console tabs (Transactions, Funds, etc.) haven't been created yet.</div>
+    <button class="primary" style="margin-top:0; padding:10px;" onclick="goto('setup')">Get Started →</button>
+  </div>
+
+  <div class="footer">
+    <div class="build">Budget Tracker</div>
+    <button class="gear" onclick="goto('settings')" title="Settings">⚙️</button>
+  </div>
+</div>
+
+<!-- ========== ADD TRANSACTION ========== -->
+<!-- ========== ADD / EDIT TRANSACTION ========== -->
+<div class="screen hidden" id="screen-add-txn">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Transactions</h1>
+
+  <!-- Mode tabs -->
+  <div class="tab-bar" style="display:flex; border-bottom:1px solid #e8eaed; margin-bottom:14px;">
+    <div class="atx-tab active" id="atx-tab-add" onclick="atxSwitchMode('add')"
+         style="flex:1; padding:10px 0; text-align:center; cursor:pointer;
+                border-bottom:2px solid #1a73e8; color:#1a73e8; font-weight:600;">
+      Add New
+    </div>
+    <div class="atx-tab" id="atx-tab-find" onclick="atxSwitchMode('find')"
+         style="flex:1; padding:10px 0; text-align:center; cursor:pointer;
+                border-bottom:2px solid transparent; color:#5f6368; font-weight:500;">
+      Find &amp; Edit
+    </div>
+  </div>
+
+  <div id="add-txn-err"></div>
+  <div id="add-txn-ok"></div>
+
+  <!-- ADD MODE -->
+  <div id="atx-mode-add">
+    <p style="color:#5f6368;">For cash, checks, or adjustments that aren't on a bank statement.</p>
+    <div class="field">
+      <label>Date</label>
+      <input type="date" id="atx-date">
+    </div>
+    <div class="field">
+      <label>Description</label>
+      <input type="text" id="atx-desc" placeholder="e.g. Cash offering 4/14">
+    </div>
+    <div class="field">
+      <label>Type</label>
+      <div class="radio-row">
+        <label><input type="radio" name="atx-type" value="debit" checked> Debit (expense)</label>
+        <label><input type="radio" name="atx-type" value="credit"> Credit (income)</label>
+      </div>
+    </div>
+    <div class="field">
+      <label>Amount ($)</label>
+      <input type="number" step="0.01" min="0" id="atx-amount" placeholder="0.00">
+    </div>
+    <div class="field">
+      <label>Category</label>
+      <select id="atx-category"><option value="">Loading…</option></select>
+    </div>
+    <div class="field">
+      <label>Check # <span style="color:#80868b;">(optional)</span></label>
+      <input type="text" id="atx-check">
+    </div>
+    <button class="primary" id="atx-save" onclick="saveAddTransaction()">Save Transaction</button>
+  </div>
+
+  <!-- FIND MODE -->
+  <div id="atx-mode-find" style="display:none;">
+    <p style="color:#5f6368;">Search by any combination of fields. Up to 50 results returned.</p>
+    <div class="field">
+      <label>Date from</label>
+      <input type="date" id="find-date-from">
+    </div>
+    <div class="field">
+      <label>Date to</label>
+      <input type="date" id="find-date-to">
+    </div>
+    <div class="field">
+      <label>Description contains</label>
+      <input type="text" id="find-desc" placeholder="e.g. Hardware Store">
+    </div>
+    <div class="field">
+      <label>Amount</label>
+      <input type="number" step="0.01" id="find-amount" placeholder="exact match">
+    </div>
+    <div class="field">
+      <label>Category</label>
+      <select id="find-category"><option value="">— any —</option></select>
+    </div>
+    <div class="field">
+      <label>Status</label>
+      <select id="find-status">
+        <option value="">— any —</option>
+        <option value="Categorized">Categorized</option>
+        <option value="Needs Review">Needs Review</option>
+        <option value="Skip">Skip</option>
+      </select>
+    </div>
+    <button class="primary" onclick="atxFind()">Search</button>
+    <div id="find-results" style="margin-top:14px;"></div>
+  </div>
+</div>
+
+<!-- ========== EDIT TRANSACTION (sub-screen) ========== -->
+<div class="screen hidden" id="screen-edit-txn">
+  <div class="topbar"><button class="back-btn" onclick="goto('add-txn')">← Find</button></div>
+  <h1>Edit Transaction</h1>
+  <div id="edit-txn-err"></div>
+  <div id="edit-txn-ok"></div>
+  <div class="field">
+    <label>Date</label>
+    <input type="date" id="etx-date">
+  </div>
+  <div class="field">
+    <label>Description</label>
+    <input type="text" id="etx-desc">
+  </div>
+  <div class="field">
+    <label>Type</label>
+    <div class="radio-row">
+      <label><input type="radio" name="etx-type" value="debit"> Debit (expense)</label>
+      <label><input type="radio" name="etx-type" value="credit"> Credit (income)</label>
+    </div>
+  </div>
+  <div class="field">
+    <label>Amount ($)</label>
+    <input type="number" step="0.01" min="0" id="etx-amount">
+  </div>
+  <div class="field">
+    <label>Category</label>
+    <select id="etx-category"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
+    <label>Check #</label>
+    <input type="text" id="etx-check">
+  </div>
+  <div id="etx-split-note" style="display:none;"></div>
+  <button class="primary" id="etx-save" onclick="saveEditTransaction()">Save Changes</button>
+  <button class="secondary" id="etx-split-btn" onclick="editTxnSplit()">Split into multiple categories…</button>
+  <div id="etx-split-status" style="display:none;"></div>
+  <button class="secondary" onclick="goto('add-txn')">Cancel</button>
+  <button class="secondary" id="etx-delete" onclick="deleteEditTransaction()"
+          style="color:#c5221f; margin-top:18px;">Delete this transaction</button>
+</div>
+
+<!-- ========== IMPORT ========== -->
+<div class="screen hidden" id="screen-import">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Import Bank Statement</h1>
+  <p style="color:#5f6368;">Drop a CSV downloaded from your bank. Transactions from before your go-live year are excluded automatically.</p>
+  <div id="imp-err"></div>
+
+  <!-- Step 1: file picker -->
+  <div id="imp-step-pick">
+    <div class="field">
+      <label>CSV file</label>
+      <input type="file" id="imp-file" accept=".csv,text/csv" style="padding:8px;">
+    </div>
+    <button class="primary" id="imp-start" onclick="startImport()">Scan file</button>
+  </div>
+
+  <!-- Step 1.5: period picker (new) -->
+  <div id="imp-step-period" style="display:none;">
+    <h2>Choose what to import</h2>
+    <div class="ok-banner" id="imp-scan-summary"></div>
+    <div class="field">
+      <label>Period</label>
+      <select id="imp-period-select" style="padding:8px; width:100%;">
+        <option value="">— select a period —</option>
+      </select>
+      <div style="color:#5f6368; font-size:12px; margin-top:4px;">
+        Pick a single month, or use "Import all eligible" to load everything from 2026 onward in one pass.
+      </div>
+    </div>
+    <button class="primary" id="imp-confirm" onclick="confirmImport()">Import selected period</button>
+    <button class="secondary" onclick="importAllEligible()">Import all eligible (2026+)</button>
+    <button class="secondary" onclick="resetImportScreen()">Cancel — pick a different file</button>
+  </div>
+
+  <!-- Step 2: results + reconciliation prompt -->
+  <div id="imp-step-result" style="display:none;">
+    <div class="ok-banner" id="imp-summary"></div>
+    <div id="imp-more-periods" style="margin:12px 0; display:none;">
+      <button class="secondary" onclick="goBackToPeriodPicker()">⟵ Import another period from this file</button>
+    </div>
+    <h2>Add reconciliation for this statement</h2>
+    <p style="color:#5f6368; font-size:12px;">Enter the ending balance shown on your bank statement to record this month's reconciliation in one step.</p>
+    <div class="field">
+      <label>Year-Month <span style="color:#80868b;">(YYYY-MM)</span></label>
+      <input type="text" id="imp-rec-ym" placeholder="YYYY-MM">
+    </div>
+    <div class="field">
+      <label>Bank statement ending balance ($)</label>
+      <input type="number" step="0.01" id="imp-rec-bal">
+    </div>
+    <div class="field">
+      <label>Notes <span style="color:#80868b;">(optional)</span></label>
+      <input type="text" id="imp-rec-notes" placeholder="e.g. April statement">
+    </div>
+    <button class="primary" id="imp-rec-save" onclick="saveImportReconciliation()">Save Reconciliation</button>
+    <button class="secondary" onclick="skipImportReconciliation()">Skip — I'll do it later</button>
+  </div>
+</div>
+
+<!-- ========== REVIEW ========== -->
+<div class="screen hidden" id="screen-review">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Review Transactions</h1>
+
+  <!-- Tab bar -->
+  <div class="tab-bar" style="display:flex; border-bottom:1px solid #e8eaed; margin-bottom:14px;">
+    <div id="rv-tab-charges" onclick="rvSwitchTab('charges')"
+         style="flex:1; padding:10px 0; text-align:center; cursor:pointer;
+                border-bottom:2px solid #1a73e8; color:#1a73e8; font-weight:600;">
+      Charges <span id="rv-charges-badge"></span>
+    </div>
+    <div id="rv-tab-income" onclick="rvSwitchTab('income')"
+         style="flex:1; padding:10px 0; text-align:center; cursor:pointer;
+                border-bottom:2px solid transparent; color:#5f6368; font-weight:500;">
+      Income <span id="rv-income-badge"></span>
+    </div>
+  </div>
+
+  <div id="rv-err"></div>
+  <!-- Charges tab content (existing review queue) -->
+  <div id="rv-content"><div class="loading">Loading queue…</div></div>
+  <!-- Income tab content -->
+  <div id="rv-income-content" style="display:none;"><div class="loading">Loading…</div></div>
+</div>
+
+<!-- ========== RECONCILE ========== -->
+<div class="screen hidden" id="screen-reconcile">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Reconcile Statement</h1>
+  <p style="color:#5f6368;">Record the ending balance from each month's bank statement.</p>
+  <div id="rc-err"></div>
+
+  <h2 style="margin-top:8px;">Add or update reconciliation</h2>
+  <div class="field">
+    <label>Year-Month <span style="color:#80868b;">(YYYY-MM)</span></label>
+    <input type="text" id="rc-ym" placeholder="YYYY-MM">
+  </div>
+  <div class="field">
+    <label>Bank-reported balance ($)</label>
+    <input type="number" step="0.01" id="rc-bal">
+  </div>
+  <div id="rc-variance" style="display:none; padding:8px; border-radius:6px; font-size:13px; margin-bottom:12px;"></div>
+  <div class="field">
+    <label>Notes <span style="color:#80868b;">(optional)</span></label>
+    <input type="text" id="rc-notes">
+  </div>
+  <button class="primary" id="rc-save" onclick="saveReconciliation()">Save Reconciliation</button>
+
+  <h2 style="margin-top:18px;">Recent reconciliations</h2>
+  <div id="rc-list" class="fund-list"><div class="loading">Loading…</div></div>
+</div>
+
+<!-- ========== MANAGE FUNDS ========== -->
+<div class="screen hidden" id="screen-funds">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Manage Funds</h1>
+  <p style="color:#5f6368;">Current balances. Tap a fund to edit.</p>
+  <div id="funds-err"></div>
+  <div id="funds-list" class="fund-list"><div class="loading">Loading…</div></div>
+  <button class="add-fund-btn" onclick="openFundEditor(null)">+ Add Fund</button>
+</div>
+
+<!-- ========== FUND EDITOR ========== -->
+<div class="screen hidden" id="screen-fund-edit">
+  <div class="topbar"><button class="back-btn" onclick="goto('funds')">← Funds</button></div>
+  <h1 id="fund-edit-title">Edit Fund</h1>
+  <div id="fund-edit-err"></div>
+  <div class="field">
+    <label>Fund Code <span style="color:#80868b;">(e.g. FUND-YOUTH)</span></label>
+    <input type="text" id="fe-code" placeholder="FUND-NEWFUND">
+  </div>
+  <div class="field">
+    <label>Fund Name</label>
+    <input type="text" id="fe-name" placeholder="Youth Fund">
+  </div>
+  <div class="field">
+    <label>Type</label>
+    <select id="fe-type">
+      <option value="Designated">Reserve (Designated Fund)</option>
+      <option value="General">General (Operating Fund)</option>
+    </select>
+  </div>
+  <div class="field">
+    <label>Starting Balance ($)</label>
+    <input type="number" step="0.01" id="fe-start" placeholder="0.00">
+  </div>
+  <div class="field">
+    <label>Account <span style="color:#80868b;">(which bank account holds this fund)</span></label>
+    <select id="fe-account"><option value="">Loading…</option></select>
+  </div>
+  <button class="primary" id="fe-save" onclick="saveFund()">Save Fund</button>
+</div>
+
+<!-- ========== MANAGE ACCOUNTS ========== -->
+<div class="screen hidden" id="screen-accounts">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Manage Accounts</h1>
+  <p style="color:#5f6368;">Bank and investment accounts. Funds reference these by code.</p>
+  <div id="accounts-err"></div>
+  <div id="accounts-list" class="fund-list"><div class="loading">Loading…</div></div>
+  <button class="add-fund-btn" onclick="openAccountEditor(null)">+ Add Account</button>
+</div>
+
+<!-- ========== ACCOUNT EDITOR ========== -->
+<div class="screen hidden" id="screen-account-edit">
+  <div class="topbar"><button class="back-btn" onclick="goto('accounts')">← Accounts</button></div>
+  <h1 id="account-edit-title">Edit Account</h1>
+  <div id="account-edit-err"></div>
+  <div class="field">
+    <label>Account Code <span style="color:#80868b;">(short identifier, e.g. SAVINGS)</span></label>
+    <input type="text" id="ae-code" placeholder="SAVINGS">
+  </div>
+  <div class="field">
+    <label>Account Name</label>
+    <input type="text" id="ae-name" placeholder="e.g. Main Savings Account">
+  </div>
+  <div class="field">
+    <label>Type <span style="color:#80868b;">(e.g. Checking, Investment, CD, Savings)</span></label>
+    <input type="text" id="ae-type" placeholder="Investment">
+  </div>
+  <div class="field">
+    <label>Notes <span style="color:#80868b;">(optional)</span></label>
+    <input type="text" id="ae-notes">
+  </div>
+  <button class="primary" id="ae-save" onclick="saveAccount()">Save Account</button>
+  <button class="secondary" id="ae-delete" onclick="deleteAccount()" style="margin-top:18px; color:#c5221f;">Delete this account</button>
+</div>
+
+<!-- ========== GENERATE REPORT ========== -->
+<div class="screen hidden" id="screen-report">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Generate Report</h1>
+  <p style="color:#5f6368;">Pick a year and month, then click Generate. The Reports tab will open with the result.</p>
+  <div id="report-err"></div>
+  <div class="field">
+    <label>Year</label>
+    <select id="rep-year"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
+    <label>Month</label>
+    <select id="rep-month">
+      <option value="1">January</option><option value="2">February</option>
+      <option value="3">March</option><option value="4">April</option>
+      <option value="5">May</option><option value="6">June</option>
+      <option value="7">July</option><option value="8">August</option>
+      <option value="9">September</option><option value="10">October</option>
+      <option value="11">November</option><option value="12">December</option>
+    </select>
+  </div>
+  <button class="primary" id="rep-go" onclick="generateReport()">Generate Report</button>
+</div>
+
+<!-- ========== SETTINGS ========== -->
+<div class="screen hidden" id="screen-settings">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Settings</h1>
+  <p style="color:#5f6368;">Maintenance tools and emergency controls.</p>
+  <div id="set-err"></div>
+  <div id="set-ok"></div>
+
+  <h2>Workbook visibility</h2>
+  <p style="color:#5f6368; font-size:12px;">
+    Utility tabs are hidden when the console opens so the workbook stays clean.
+    Use these buttons if you need to inspect or troubleshoot.
+  </p>
+  <button class="secondary" onclick="settingsShowAllTabs()">Show All Tabs</button>
+  <button class="secondary" onclick="settingsHideUtilityTabs()">Hide Utility Tabs Again</button>
+
+  <h2>Go-Live Month</h2>
+  <p style="color:#5f6368; font-size:12px;">
+    The earliest month the script will write to. Pre-go-live data is read-only.
+  </p>
+  <div class="field">
+    <label>Year-Month (YYYY-MM)</label>
+    <input type="text" id="set-golive" placeholder="YYYY-MM">
+  </div>
+  <button class="secondary" onclick="settingsSetGoLive()">Save Go-Live Month</button>
+
+  <h2>Maintenance</h2>
+  <button class="secondary" onclick="settingsApplyColors()">Apply Color Coding</button>
+  <button class="secondary" onclick="settingsValidateRules()">Validate Rules</button>
+  <button class="secondary" onclick="settingsRefreshReadme()">Refresh README Tab</button>
+
+  <h2>Build</h2>
+  <div style="font-size:12px; color:#5f6368;">
+    <div>Console: <span id="set-version">…</span></div>
+    <div id="set-tabs-hidden">Hidden tabs: …</div>
+  </div>
+</div>
+
+<!-- ========== FIRST-TIME SETUP ========== -->
+<div class="screen hidden" id="screen-setup">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Get Started</h1>
+  <p style="color:#5f6368;">Choose how you'd like to set up your budget system.</p>
+  <div id="setup-err"></div>
+  <div id="setup-ok"></div>
+
+  <button class="setup-option" onclick="runExistingSetup()">
+    <div class="opt-icon">📂</div>
+    <div class="opt-title">Setup with Existing Budget</div>
+    <div class="opt-desc">You already have year tabs with budget categories. This creates the system tabs (Transactions, Funds, Accounts, etc.) the console needs. Use this if you're migrating from a manual spreadsheet.</div>
+  </button>
+
+  <button class="setup-option" onclick="goto('budget-wizard')">
+    <div class="opt-icon">✨</div>
+    <div class="opt-title">Setup New Budget</div>
+    <div class="opt-desc">Starting fresh! This sets up all system tabs and walks you through building your budget categories and line items from scratch.</div>
+  </button>
+</div>
+
+<!-- ========== BUDGET WIZARD (new budget setup) ========== -->
+<div class="screen hidden" id="screen-budget-wizard">
+  <div class="topbar">
+    <button class="back-btn" id="wiz-back-btn" onclick="wizBack()">← Back</button>
+  </div>
+  <h1>Build Your Budget</h1>
+  <div id="wiz-err"></div>
+  <div id="wiz-ok"></div>
+
+  <!-- Step 1: year -->
+  <div id="wiz-step-year">
+    <p style="color:#5f6368;">Which year are you budgeting for?</p>
+    <div class="field">
+      <label>Budget Year</label>
+      <input type="number" id="wiz-year" min="2020" max="2099" placeholder="2026" style="max-width:140px;">
+    </div>
+    <button class="primary" onclick="wizGoToBuild()">Next →</button>
+  </div>
+
+  <!-- Step 2: build -->
+  <div id="wiz-step-build" style="display:none;">
+    <p style="color:#5f6368; font-size:13px; margin-bottom:10px;">
+      Add categories (1000, 2000…), then line items under each.
+      Codes are auto-suggested — change them if needed.
+    </p>
+
+    <!-- Inline category adder -->
+    <div id="wiz-cat-adder" style="display:none; background:#f8f9fa; border:1px solid #e8eaed; border-radius:8px; padding:12px; margin-bottom:10px;">
+      <div style="font-weight:600; margin-bottom:8px;">New Category</div>
+      <div style="display:flex; gap:8px; margin-bottom:8px;">
+        <div style="flex:0 0 80px;">
+          <label style="font-size:12px; color:#5f6368;">Code</label>
+          <input type="text" id="wiz-cat-code" maxlength="4" placeholder="1000"
+            style="width:100%; padding:8px; border:1px solid #c4c7c5; border-radius:4px; font-size:14px;">
+        </div>
+        <div style="flex:1;">
+          <label style="font-size:12px; color:#5f6368;">Name</label>
+          <input type="text" id="wiz-cat-name" placeholder="e.g. Personnel Expenses"
+            style="width:100%; padding:8px; border:1px solid #c4c7c5; border-radius:4px; font-size:14px;">
+        </div>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="primary" style="flex:1; margin-top:0; padding:10px;" onclick="wizConfirmCategory()">Add</button>
+        <button class="secondary" style="flex:1; margin-top:0; padding:10px;" onclick="wizCancelCatAdder()">Cancel</button>
+      </div>
+    </div>
+
+    <div id="wiz-categories"></div>
+
+    <button class="secondary" style="margin-top:6px;" onclick="wizShowCatAdder()">+ Add Category</button>
+
+    <div style="margin-top:20px; padding-top:16px; border-top:1px solid #e8eaed;">
+      <button class="primary" id="wiz-save-btn" onclick="wizSave()">💾 Save Budget &amp; Finish</button>
+      <button class="secondary" onclick="goto('home')">Skip — I'll do this later</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== EDIT BUDGET ========== -->
+<div class="screen hidden" id="screen-budget">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Edit Budget</h1>
+  <div id="budget-err"></div>
+  <div id="budget-ok"></div>
+
+  <div class="field">
+    <label>Year</label>
+    <select id="budget-year-sel" onchange="loadBudgetYear()">
+      <option value="">Loading…</option>
+    </select>
+  </div>
+
+  <div id="budget-content"><div class="loading">Select a year above.</div></div>
+
+  <div id="budget-footer" style="display:none; margin-top:10px; border-top:1px solid #e8eaed; padding-top:12px;">
+    <button class="secondary" onclick="budgetOpenAddCat()">+ Add Category</button>
+    <button class="secondary" style="margin-top:6px;" onclick="budgetOpenAddItem(null)">+ Add Line Item</button>
+  </div>
+  <button class="secondary" style="margin-top:10px;" onclick="goto('budget-wizard')">+ Create New Year Tab</button>
+</div>
+
+<!-- ========== BUDGET: CATEGORY FORM ========== -->
+<div class="screen hidden" id="screen-budget-cat-form">
+  <div class="topbar"><button class="back-btn" onclick="goto('budget')">← Budget</button></div>
+  <h1 id="bcat-title">Add Category</h1>
+  <div id="bcat-err"></div>
+
+  <div class="field">
+    <label>Category Code <span style="color:#80868b;">(4 digits ending in 00, e.g. 1000)</span></label>
+    <input type="text" id="bcat-code" maxlength="8" placeholder="1000">
+  </div>
+  <div class="field">
+    <label>Category Name</label>
+    <input type="text" id="bcat-name" placeholder="e.g. Personnel Expenses">
+  </div>
+  <button class="primary" id="bcat-save" onclick="saveBudgetCategory()">Save Category</button>
+  <button class="secondary" onclick="goto('budget')">Cancel</button>
+  <div id="bcat-delete-wrap" style="display:none; margin-top:18px;">
+    <button class="secondary" style="color:#c5221f;" onclick="deleteBudgetCategory()">Delete Category</button>
+  </div>
+</div>
+
+<!-- ========== BUDGET: LINE ITEM FORM ========== -->
+<div class="screen hidden" id="screen-budget-item-form">
+  <div class="topbar"><button class="back-btn" onclick="goto('budget')">← Budget</button></div>
+  <h1 id="bitem-title">Add Line Item</h1>
+  <div id="bitem-err"></div>
+
+  <div class="field">
+    <label>Under Category</label>
+    <select id="bitem-cat-sel" onchange="bitemSuggestCode()"></select>
+  </div>
+  <div class="field">
+    <label>Code <span style="color:#80868b;">(e.g. 1010, 1020)</span></label>
+    <input type="text" id="bitem-code" maxlength="6" placeholder="1010">
+  </div>
+  <div class="field">
+    <label>Name</label>
+    <input type="text" id="bitem-name" placeholder="e.g. Pastor's Salary">
+  </div>
+  <div class="field">
+    <label>Annual Budget ($) <span style="color:#80868b;">(0 if unknown)</span></label>
+    <input type="number" step="0.01" id="bitem-budgeted" placeholder="0.00">
+  </div>
+  <button class="primary" id="bitem-save" onclick="saveBudgetItem()">Save Line Item</button>
+  <button class="secondary" onclick="goto('budget')">Cancel</button>
+  <div id="bitem-delete-wrap" style="display:none; margin-top:18px;">
+    <button class="secondary" style="color:#c5221f;" onclick="deleteBudgetItem()">Delete Line Item</button>
+  </div>
+</div>
+
+
+
+<script>
+  /* NAVIGATION */
+  function goto(name) {
+    var screens = document.querySelectorAll('.screen');
+    for (var i = 0; i < screens.length; i++) screens[i].classList.add('hidden');
+    var target = document.getElementById('screen-' + name);
+    if (target) target.classList.remove('hidden');
+    if (name === 'home') refreshStatus();
+    if (name === 'add-txn') loadAddTxnCategories();
+    if (name === 'funds') loadFunds();
+    if (name === 'accounts') loadAccounts();
+    if (name === 'report') loadReportDropdowns();
+    if (name === 'reconcile') loadReconciliations();
+    if (name === 'review') loadReviewQueue();
+    if (name === 'import') resetImportScreen();
+    if (name === 'settings') loadSettings();
+    if (name === 'setup')          { /* nothing extra needed */ }
+    if (name === 'budget')         loadBudgetEditor();
+    if (name === 'budget-wizard')  loadBudgetWizard();
+    if (name === 'budget-cat-form')  { /* form opened from editor */ }
+    if (name === 'budget-item-form') { /* form opened from editor */ }
+    window.scrollTo(0, 0);
+  }
+
+  /* STATUS */
+  function refreshStatus() {
+    google.script.run
+      .withSuccessHandler(renderStatus)
+      .withFailureHandler(showStatusError)
+      .getConsoleStatus();
+  }
+  function renderStatus(status) {
+    if (!status) { showStatusError({message: 'no data'}); return; }
+    var rows = [
+      statusRow('Needs review',
+        status.needsReview > 0
+          ? '<span class="badge">' + status.needsReview + '</span>'
+          : '<span class="badge ok">0</span>'),
+      statusRow('Last reconciled',
+        status.lastReconciled
+          ? '<span class="value">' + escapeHtml(status.lastReconciled) + '</span>'
+          : '<span class="badge muted">never</span>'),
+      statusRow('Current month',
+        '<span class="value">' + escapeHtml(status.currentMonthName + ' ' + status.currentYear) + '</span>'),
+    ];
+    document.getElementById('status-list').innerHTML = rows.join('');
+    var rb = document.getElementById('review-badge');
+    if (status.needsReview > 0) {
+      rb.textContent = status.needsReview; rb.style.display = '';
+    } else { rb.style.display = 'none'; }
+  }
+  function statusRow(key, html) {
+    return '<div class="status-row"><span class="key">' + escapeHtml(key) +
+      '</span>' + html + '</div>';
+  }
+  function showStatusError(err) {
+    document.getElementById('status-list').innerHTML =
+      '<div class="err-banner">Couldn\'t load status: ' + escapeHtml(errMsg(err)) + '</div>';
+  }
+
+  /* ADD TRANSACTION */
+  var addTxnCats = null;
+  function loadAddTxnCategories() {
+    var today = new Date();
+    var iso = today.getFullYear() + '-' +
+      String(today.getMonth() + 1).padStart(2, '0') + '-' +
+      String(today.getDate()).padStart(2, '0');
+    document.getElementById('atx-date').value = iso;
+    if (addTxnCats) { renderAddTxnCategories(); return; }
+    google.script.run
+      .withSuccessHandler(function(c) { addTxnCats = c; renderAddTxnCategories(); })
+      .withFailureHandler(function(e) { showAddTxnErr(errMsg(e)); })
+      .consoleGetCategoryList();
+  }
+  function renderAddTxnCategories() {
+    if (!addTxnCats) return;
+    var sel = document.getElementById('atx-category');
+    var html = '<option value="">— pick one —</option>';
+    html += '<optgroup label="Funds">';
+    addTxnCats.funds.forEach(function(f) {
+      html += '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+    });
+    html += '</optgroup>';
+    html += '<optgroup label="Expense Categories">';
+    addTxnCats.expenses.forEach(function(e) {
+      html += '<option value="' + escapeAttr(e.code) + '">' + escapeHtml(e.code + ' — ' + e.name) + '</option>';
+    });
+    html += '</optgroup>';
+    html += '<optgroup label="Other">';
+    html += '<option value="MISC">Miscellaneous Expense</option>';
+    html += '<option value="SKIP">Skip (transfer / not budget)</option>';
+    html += '</optgroup>';
+    sel.innerHTML = html;
+  }
+  function saveAddTransaction() {
+    clearAddTxnBanners();
+    var payload = {
+      dateStr: document.getElementById('atx-date').value,
+      description: document.getElementById('atx-desc').value,
+      isDebit: document.querySelector('input[name=atx-type]:checked').value === 'debit',
+      amount: document.getElementById('atx-amount').value,
+      categoryCode: document.getElementById('atx-category').value,
+      checkNum: document.getElementById('atx-check').value,
+    };
+    document.getElementById('atx-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(onAddTxnSaved)
+      .withFailureHandler(function(e) {
+        showAddTxnErr(errMsg(e));
+        document.getElementById('atx-save').disabled = false;
+      })
+      .consoleAddTransaction(payload);
+  }
+  function onAddTxnSaved() {
+    showAddTxnOk('Transaction saved.');
+    document.getElementById('atx-desc').value = '';
+    document.getElementById('atx-amount').value = '';
+    document.getElementById('atx-check').value = '';
+    document.getElementById('atx-category').selectedIndex = 0;
+    document.getElementById('atx-save').disabled = false;
+  }
+  function clearAddTxnBanners() {
+    document.getElementById('add-txn-err').innerHTML = '';
+    document.getElementById('add-txn-ok').innerHTML = '';
+  }
+  function showAddTxnErr(msg) {
+    document.getElementById('add-txn-err').innerHTML =
+      '<div class="err-banner">' + escapeHtml(msg) + '</div>';
+  }
+  function showAddTxnOk(msg) {
+    document.getElementById('add-txn-ok').innerHTML =
+      '<div class="ok-banner">' + escapeHtml(msg) + '</div>';
+  }
+
+  /* FIND / EDIT TRANSACTION */
+  function atxSwitchMode(mode) {
+    document.getElementById('atx-tab-add').style.borderBottom =
+      mode === 'add' ? '2px solid #1a73e8' : '2px solid transparent';
+    document.getElementById('atx-tab-add').style.color =
+      mode === 'add' ? '#1a73e8' : '#5f6368';
+    document.getElementById('atx-tab-add').style.fontWeight =
+      mode === 'add' ? '600' : '500';
+    document.getElementById('atx-tab-find').style.borderBottom =
+      mode === 'find' ? '2px solid #1a73e8' : '2px solid transparent';
+    document.getElementById('atx-tab-find').style.color =
+      mode === 'find' ? '#1a73e8' : '#5f6368';
+    document.getElementById('atx-tab-find').style.fontWeight =
+      mode === 'find' ? '600' : '500';
+    document.getElementById('atx-mode-add').style.display = mode === 'add' ? '' : 'none';
+    document.getElementById('atx-mode-find').style.display = mode === 'find' ? '' : 'none';
+    if (mode === 'find') ensureFindCategoryDropdown();
+  }
+
+  function ensureFindCategoryDropdown() {
+    if (!addTxnCats) return; // categories load when Add mode initialized first
+    var sel = document.getElementById('find-category');
+    if (sel.options.length > 1) return; // already populated
+    var html = '<option value="">— any —</option>';
+    html += '<optgroup label="Funds">';
+    addTxnCats.funds.forEach(function(f) {
+      html += '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+    });
+    html += '</optgroup><optgroup label="Expense Categories">';
+    addTxnCats.expenses.forEach(function(e) {
+      html += '<option value="' + escapeAttr(e.code) + '">' + escapeHtml(e.code + ' — ' + e.name) + '</option>';
+    });
+    html += '</optgroup><optgroup label="Other">';
+    html += '<option value="MISC">Miscellaneous Expense</option>';
+    html += '<option value="SKIP">Skip</option>';
+    html += '</optgroup>';
+    sel.innerHTML = html;
+  }
+
+  function atxFind() {
+    document.getElementById('add-txn-err').innerHTML = '';
+    document.getElementById('find-results').innerHTML =
+      '<div class="loading">Searching…</div>';
+    var crit = {
+      dateFrom: document.getElementById('find-date-from').value,
+      dateTo: document.getElementById('find-date-to').value,
+      descContains: document.getElementById('find-desc').value,
+      amount: document.getElementById('find-amount').value,
+      categoryCode: document.getElementById('find-category').value,
+      status: document.getElementById('find-status').value,
+    };
+    google.script.run
+      .withSuccessHandler(renderFindResults)
+      .withFailureHandler(function(e) {
+        document.getElementById('find-results').innerHTML = '';
+        document.getElementById('add-txn-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleFindTransactions(crit);
+  }
+
+  function renderFindResults(data) {
+    var c = document.getElementById('find-results');
+    var rows = (data && data.results) || [];
+    if (!rows.length) {
+      c.innerHTML = '<div class="loading">No matches.</div>';
+      return;
+    }
+    var header = '<div style="font-size:12px; color:#5f6368; margin-bottom:6px;">' +
+      escapeHtml(rows.length + ' result' + (rows.length === 1 ? '' : 's') +
+        (data.truncated ? ' (showing first 50 of ' + data.total + ')' : '')) +
+      '</div>';
+    c.innerHTML = header + rows.map(function(r) {
+      var isIncome = Number(r.amount) < 0;
+      var amtStr = formatMoney(Math.abs(r.amount));
+      var amtClass = isIncome ? 'color:#137333' : 'color:#202124';
+      var displayAmt = isIncome ? '+' + amtStr : amtStr;
+      var statusBadge = '';
+      if (r.status === 'Needs Review') {
+        statusBadge = ' <span style="background:#fce8e6;color:#c5221f;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;">REVIEW</span>';
+      } else if (r.status === 'Skip') {
+        statusBadge = ' <span style="background:#e8eaed;color:#5f6368;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600;">SKIP</span>';
+      }
+      return '<button class="fund-row" onclick="openEditTransaction(' + r.sheetRow + ')" style="margin-bottom:6px;">' +
+        '<div style="flex:1; min-width:0;">' +
+          '<div style="font-size:12px; color:#5f6368;">' + escapeHtml(r.dateStr) +
+            (r.check ? ' • #' + escapeHtml(r.check) : '') + statusBadge + '</div>' +
+          '<div style="font-weight:500; font-size:14px; word-break:break-word;">' + escapeHtml(r.description) + '</div>' +
+          '<div style="font-size:11px; color:#80868b;">' + escapeHtml(r.categoryCode + ' — ' + (r.categoryName || '?')) + '</div>' +
+        '</div>' +
+        '<div style="font-weight:700; font-size:14px; ' + amtClass + '; margin-left:8px;">' + escapeHtml(displayAmt) + '</div>' +
+      '</button>';
+    }).join('');
+  }
+
+  var editingRow = null;
+  var editTxnReturnScreen = 'add-txn'; // which screen the back/cancel buttons return to
+
+  function openEditTransaction(sheetRow, returnScreen) {
+    editingRow = sheetRow;
+    editTxnReturnScreen = returnScreen || 'add-txn';
+    document.getElementById('edit-txn-err').innerHTML = '';
+    document.getElementById('edit-txn-ok').innerHTML = '';
+    // Clear split status from any previous open
+    var splitStatus = document.getElementById('etx-split-status');
+    if (splitStatus) { splitStatus.style.display = 'none'; splitStatus.innerHTML = ''; }
+    var splitBtn = document.getElementById('etx-split-btn');
+    if (splitBtn) splitBtn.disabled = false;
+    // Update back button and cancel button targets
+    var backBtn = document.querySelector('#screen-edit-txn .back-btn');
+    if (backBtn) {
+      var label = returnScreen === 'review' ? '← Review' : '← Find';
+      backBtn.textContent = label;
+      backBtn.onclick = function() { goto(editTxnReturnScreen); };
+    }
+    var cancelBtn = document.querySelector('#screen-edit-txn button.secondary:not(#etx-split-btn):not(#etx-delete)');
+    if (cancelBtn) cancelBtn.onclick = function() { goto(editTxnReturnScreen); };
+    // Populate edit category dropdown — fetch categories now if not yet loaded
+    // (happens when opening edit directly from the Review screen without
+    // visiting the Add Transaction screen first)
+    if (addTxnCats) {
+      populateEditCategoryDropdown();
+    } else {
+      google.script.run
+        .withSuccessHandler(function(c) { addTxnCats = c; populateEditCategoryDropdown(); })
+        .withFailureHandler(function(e) {
+          document.getElementById('edit-txn-err').innerHTML =
+            '<div class="err-banner">Could not load categories: ' + escapeHtml(errMsg(e)) + '</div>';
+        })
+        .consoleGetCategoryList();
+    }
+    // Load transaction data
+    google.script.run
+      .withSuccessHandler(populateEditForm)
+      .withFailureHandler(function(e) {
+        document.getElementById('edit-txn-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleGetTransaction(sheetRow);
+    goto('edit-txn');
+  }
+
+  function populateEditCategoryDropdown() {
+    var sel = document.getElementById('etx-category');
+    var html = '<option value="">— pick one —</option>';
+    html += '<optgroup label="Funds">';
+    addTxnCats.funds.forEach(function(f) {
+      html += '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+    });
+    html += '</optgroup><optgroup label="Expense Categories">';
+    addTxnCats.expenses.forEach(function(e) {
+      html += '<option value="' + escapeAttr(e.code) + '">' + escapeHtml(e.code + ' — ' + e.name) + '</option>';
+    });
+    html += '</optgroup><optgroup label="Other">';
+    html += '<option value="MISC">Miscellaneous Expense</option>';
+    html += '<option value="SKIP">Skip (transfer / not budget)</option>';
+    html += '</optgroup>';
+    sel.innerHTML = html;
+  }
+
+  function populateEditForm(t) {
+    if (!t) return;
+    document.getElementById('etx-date').value = t.dateIso;
+    document.getElementById('etx-desc').value = t.description;
+    var isDebit = Number(t.amount) >= 0;
+    document.querySelector('input[name=etx-type][value=' +
+      (isDebit ? 'debit' : 'credit') + ']').checked = true;
+    document.getElementById('etx-amount').value = Math.abs(Number(t.amount)).toFixed(2);
+    document.getElementById('etx-category').value = t.categoryCode;
+    document.getElementById('etx-check').value = t.check;
+    // Flag if this is part of a split (allocation > 1 OR a sibling with same txnId)
+    var noteEl = document.getElementById('etx-split-note');
+    if (Number(t.allocation) > 1) {
+      noteEl.innerHTML =
+        '<div style="background:#fff8e1; border:1px solid #fde293; border-radius:6px; ' +
+        'padding:10px; margin:10px 0; font-size:13px; color:#5c4400;">' +
+        '<strong>This is part of a split transaction (allocation #' + Number(t.allocation) +
+        ').</strong> Editing or deleting this row only affects this allocation. ' +
+        'The other parts of the split are not changed.' +
+        '</div>';
+      noteEl.style.display = '';
+    } else {
+      noteEl.style.display = 'none';
+      noteEl.innerHTML = '';
+    }
+  }
+
+  function saveEditTransaction() {
+    if (!editingRow) return;
+    document.getElementById('edit-txn-err').innerHTML = '';
+    var payload = {
+      dateStr: document.getElementById('etx-date').value,
+      description: document.getElementById('etx-desc').value,
+      isDebit: document.querySelector('input[name=etx-type]:checked').value === 'debit',
+      amount: document.getElementById('etx-amount').value,
+      categoryCode: document.getElementById('etx-category').value,
+      checkNum: document.getElementById('etx-check').value,
+    };
+    document.getElementById('etx-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('etx-save').disabled = false;
+        if (editTxnReturnScreen === 'review') {
+          // Reload the full queue so income and charge counts refresh
+          reviewCats = null;
+          goto('review');
+        } else {
+          goto('add-txn');
+          atxSwitchMode('find');
+          atxFind();
+        }
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('edit-txn-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('etx-save').disabled = false;
+      })
+      .consoleUpdateTransaction(editingRow, payload);
+  }
+
+  function deleteEditTransaction() {
+    if (!editingRow) return;
+    if (!confirm('Delete this transaction? This cannot be undone (except via spreadsheet version history).')) return;
+    document.getElementById('edit-txn-err').innerHTML = '';
+    document.getElementById('etx-delete').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('etx-delete').disabled = false;
+        if (editTxnReturnScreen === 'review') {
+          reviewCats = null;
+          goto('review');
+        } else {
+          goto('add-txn');
+          atxSwitchMode('find');
+          atxFind();
+        }
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('edit-txn-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('etx-delete').disabled = false;
+      })
+      .consoleDeleteTransaction(editingRow);
+  }
+
+  /* MANAGE FUNDS */
+  var fundsCache = null;
+  function loadFunds() {
+    document.getElementById('funds-err').innerHTML = '';
+    document.getElementById('funds-list').innerHTML = '<div class="loading">Loading…</div>';
+    google.script.run
+      .withSuccessHandler(renderFunds)
+      .withFailureHandler(function(e) {
+        document.getElementById('funds-list').innerHTML = '';
+        document.getElementById('funds-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleListFundsWithBalances();
+  }
+  function renderFunds(funds) {
+    fundsCache = funds || [];
+    if (!fundsCache.length) {
+      document.getElementById('funds-list').innerHTML =
+        '<div class="loading">No funds defined yet. Click + Add Fund.</div>';
+      return;
+    }
+    document.getElementById('funds-list').innerHTML = fundsCache.map(function(f, i) {
+      var balCls = f.balance < 0 ? ' neg' : '';
+      var acctText = f.account ? f.account : '(no account)';
+      var meta = (f.type || '') + ' • ' + acctText;
+      return '<button class="fund-row" onclick="openFundEditor(' + i + ')">' +
+        '<div>' +
+          '<div class="name">' + escapeHtml(f.name) + '</div>' +
+          '<div class="meta">' + escapeHtml(meta) + '</div>' +
+        '</div>' +
+        '<div class="bal' + balCls + '">' + formatMoney(f.balance) + '</div>' +
+      '</button>';
+    }).join('');
+  }
+  /* Cache of accounts to populate Fund Editor's account dropdown */
+  var accountsCache = null;
+
+  function openFundEditor(idx) {
+    document.getElementById('fund-edit-err').innerHTML = '';
+    var f = (idx != null && fundsCache) ? fundsCache[idx] : null;
+    if (f) {
+      document.getElementById('fund-edit-title').textContent = 'Edit ' + f.name;
+      document.getElementById('fe-code').value = f.code;
+      document.getElementById('fe-code').readOnly = true;
+      document.getElementById('fe-name').value = f.name;
+      document.getElementById('fe-type').value = f.type || 'Designated'; // blank = Reserve
+      document.getElementById('fe-start').value = Number(f.startingBalance).toFixed(2);
+    } else {
+      document.getElementById('fund-edit-title').textContent = 'Add Fund';
+      document.getElementById('fe-code').value = 'FUND-';
+      document.getElementById('fe-code').readOnly = false;
+      document.getElementById('fe-name').value = '';
+      document.getElementById('fe-type').value = 'Designated';
+      document.getElementById('fe-start').value = '0.00';
+    }
+    // Populate account dropdown (use cached list if we have one)
+    populateFundEditorAccountDropdown(f);
+    goto('fund-edit');
+  }
+
+  function populateFundEditorAccountDropdown(fund) {
+    var sel = document.getElementById('fe-account');
+    function render() {
+      var selected = fund ? (fund.account || 'CHECKING') : 'CHECKING';
+      sel.innerHTML = (accountsCache || []).map(function(a) {
+        return '<option value="' + escapeAttr(a.code) +
+          (a.code === selected ? '" selected="selected"' : '"') + '>' +
+          escapeHtml(a.code + ' — ' + a.name) + '</option>';
+      }).join('');
+    }
+    if (accountsCache) { render(); return; }
+    google.script.run
+      .withSuccessHandler(function(list) { accountsCache = list || []; render(); })
+      .withFailureHandler(function(e) {
+        document.getElementById('fund-edit-err').innerHTML =
+          '<div class="err-banner">Couldn\'t load accounts: ' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleListAccounts();
+  }
+
+  function saveFund() {
+    document.getElementById('fund-edit-err').innerHTML = '';
+    var payload = {
+      code: document.getElementById('fe-code').value.trim().toUpperCase(),
+      name: document.getElementById('fe-name').value.trim(),
+      type: document.getElementById('fe-type').value,
+      startingBalance: Number(document.getElementById('fe-start').value) || 0,
+      account: document.getElementById('fe-account').value,
+    };
+    document.getElementById('fe-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        fundsCache = null;
+        goto('funds');
+        document.getElementById('fe-save').disabled = false;
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('fund-edit-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('fe-save').disabled = false;
+      })
+      .consoleSaveFund(payload);
+  }
+
+  /* MANAGE ACCOUNTS */
+  function loadAccounts() {
+    document.getElementById('accounts-err').innerHTML = '';
+    document.getElementById('accounts-list').innerHTML = '<div class="loading">Loading…</div>';
+    google.script.run
+      .withSuccessHandler(function(list) {
+        accountsCache = list || [];
+        renderAccounts();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('accounts-list').innerHTML = '';
+        document.getElementById('accounts-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleListAccounts();
+  }
+
+  function renderAccounts() {
+    if (!accountsCache || !accountsCache.length) {
+      document.getElementById('accounts-list').innerHTML =
+        '<div class="loading">No accounts defined. Click + Add Account.</div>';
+      return;
+    }
+    document.getElementById('accounts-list').innerHTML = accountsCache.map(function(a, i) {
+      var typeText = a.type ? a.type : '(no type)';
+      var isChecking = a.code === 'CHECKING';
+      return '<button class="fund-row" onclick="openAccountEditor(' + i + ')">' +
+        '<div>' +
+          '<div class="name">' + escapeHtml(a.name) +
+            (isChecking ? ' <span style="color:#1a73e8;font-size:11px;font-weight:600;">★ checking</span>' : '') +
+          '</div>' +
+          '<div class="meta">' + escapeHtml(a.code + ' • ' + typeText) + '</div>' +
+        '</div>' +
+      '</button>';
+    }).join('');
+  }
+
+  var editingAccountOriginalCode = null;
+
+  function openAccountEditor(idx) {
+    document.getElementById('account-edit-err').innerHTML = '';
+    var a = (idx != null && accountsCache) ? accountsCache[idx] : null;
+    if (a) {
+      editingAccountOriginalCode = a.code;
+      document.getElementById('account-edit-title').textContent = 'Edit ' + a.name;
+      document.getElementById('ae-code').value = a.code;
+      document.getElementById('ae-code').readOnly = (a.code === 'CHECKING'); // protect reserved code
+      document.getElementById('ae-name').value = a.name;
+      document.getElementById('ae-type').value = a.type || '';
+      document.getElementById('ae-notes').value = a.notes || '';
+      document.getElementById('ae-delete').style.display = (a.code === 'CHECKING') ? 'none' : '';
+    } else {
+      editingAccountOriginalCode = null;
+      document.getElementById('account-edit-title').textContent = 'Add Account';
+      document.getElementById('ae-code').value = '';
+      document.getElementById('ae-code').readOnly = false;
+      document.getElementById('ae-name').value = '';
+      document.getElementById('ae-type').value = '';
+      document.getElementById('ae-notes').value = '';
+      document.getElementById('ae-delete').style.display = 'none';
+    }
+    goto('account-edit');
+  }
+
+  function saveAccount() {
+    document.getElementById('account-edit-err').innerHTML = '';
+    var payload = {
+      code: document.getElementById('ae-code').value.trim().toUpperCase(),
+      name: document.getElementById('ae-name').value.trim(),
+      type: document.getElementById('ae-type').value.trim(),
+      notes: document.getElementById('ae-notes').value.trim(),
+    };
+    document.getElementById('ae-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        accountsCache = null;
+        goto('accounts');
+        document.getElementById('ae-save').disabled = false;
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('account-edit-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('ae-save').disabled = false;
+      })
+      .consoleSaveAccount(payload, editingAccountOriginalCode || '');
+  }
+
+  function deleteAccount() {
+    var code = document.getElementById('ae-code').value.trim().toUpperCase();
+    if (!code) return;
+    if (!confirm('Delete account "' + code + '"? This cannot be undone.')) return;
+    document.getElementById('account-edit-err').innerHTML = '';
+    google.script.run
+      .withSuccessHandler(function() {
+        accountsCache = null;
+        goto('accounts');
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('account-edit-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleDeleteAccount(code);
+  }
+
+  /* GENERATE REPORT */
+  function loadReportDropdowns() {
+    google.script.run
+      .withSuccessHandler(function(years) {
+        var sel = document.getElementById('rep-year');
+        if (!years || !years.length) {
+          sel.innerHTML = '<option value="">(no year tabs)</option>'; return;
+        }
+        sel.innerHTML = years.map(function(y) {
+          return '<option value="' + escapeAttr(y) + '">' + escapeHtml(y) + '</option>';
+        }).join('');
+        sel.value = years[years.length - 1];
+        // Default month to the previous month (most common case)
+        var d = new Date();
+        var m = d.getMonth();
+        if (m === 0) m = 12;
+        document.getElementById('rep-month').value = String(m);
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('report-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleListYears();
+  }
+  function generateReport() {
+    document.getElementById('report-err').innerHTML = '';
+    var year = document.getElementById('rep-year').value;
+    var month = document.getElementById('rep-month').value;
+    if (!year || !month) {
+      document.getElementById('report-err').innerHTML =
+        '<div class="err-banner">Pick both year and month.</div>';
+      return;
+    }
+    document.getElementById('rep-go').disabled = true;
+    document.getElementById('rep-go').textContent = 'Generating…';
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('rep-go').disabled = false;
+        document.getElementById('rep-go').textContent = 'Generate Report';
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('report-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('rep-go').disabled = false;
+        document.getElementById('rep-go').textContent = 'Generate Report';
+      })
+      .consoleGenerateReport(year, month);
+  }
+
+  /* RECONCILE */
+  function loadReconciliations() {
+    document.getElementById('rc-err').innerHTML = '';
+    document.getElementById('rc-variance').style.display = 'none';
+    document.getElementById('rc-list').innerHTML = '<div class="loading">Loading…</div>';
+    google.script.run
+      .withSuccessHandler(function(data) {
+        renderReconciliations(data.rows || []);
+        // Pre-fill the next month suggestion if the ym field is blank
+        var ymField = document.getElementById('rc-ym');
+        if (!ymField.value && data.nextYM) ymField.value = data.nextYM;
+        // Compute variance for the current ym
+        if (ymField.value) updateReconciliationVariance();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('rc-list').innerHTML = '';
+        document.getElementById('rc-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleListReconciliations();
+  }
+
+  function renderReconciliations(rows) {
+    if (!rows.length) {
+      document.getElementById('rc-list').innerHTML =
+        '<div class="loading">No reconciliations yet.</div>';
+      return;
+    }
+    document.getElementById('rc-list').innerHTML = rows.map(function(r) {
+      return '<button class="fund-row" onclick="editReconciliation(\'' + escapeAttr(r.ym) + '\')">' +
+        '<div>' +
+          '<div class="name">' + escapeHtml(r.ym) + '</div>' +
+          '<div class="meta">Bank-reported</div>' +
+        '</div>' +
+        '<div class="bal">' + formatMoney(r.balance) + '</div>' +
+      '</button>';
+    }).join('');
+  }
+
+  function editReconciliation(ym) {
+    document.getElementById('rc-ym').value = ym;
+    // Look up balance from current list and populate
+    google.script.run
+      .withSuccessHandler(function(data) {
+        var row = (data.rows || []).filter(function(r) { return r.ym === ym; })[0];
+        if (row) document.getElementById('rc-bal').value = Number(row.balance).toFixed(2);
+        updateReconciliationVariance();
+        window.scrollTo(0, 0);
+      })
+      .consoleListReconciliations();
+  }
+
+  /* When user changes the year-month, recompute the system's expected balance */
+  function updateReconciliationVariance() {
+    var ym = document.getElementById('rc-ym').value.trim();
+    var box = document.getElementById('rc-variance');
+    if (!/^\d{4}-\d{2}$/.test(ym)) { box.style.display = 'none'; return; }
+    google.script.run
+      .withSuccessHandler(function(calculated) {
+        var typedBal = Number(document.getElementById('rc-bal').value);
+        var variance = isFinite(typedBal) ? (typedBal - calculated) : null;
+        var html = '<div>System-calculated balance for ' + escapeHtml(ym) + ': <strong>' +
+          formatMoney(calculated) + '</strong></div>';
+        if (variance !== null && isFinite(variance)) {
+          var sign = variance >= 0 ? '+' : '−';
+          var absV = Math.abs(variance);
+          if (absV < 0.005) {
+            box.style.background = '#e6f4ea';
+            box.style.color = '#1e8e3e';
+            box.style.border = '1px solid #b7e1bf';
+            html += '<div style="margin-top:4px;">Variance: <strong>$0.00 ✓</strong></div>';
+          } else {
+            box.style.background = '#fff8e1';
+            box.style.color = '#5c4400';
+            box.style.border = '1px solid #fde293';
+            html += '<div style="margin-top:4px;">Variance: <strong>' + sign + formatMoney(absV) +
+              '</strong> — investigate before saving if this surprises you.</div>';
+          }
+        } else {
+          box.style.background = '#f8f9fa';
+          box.style.color = '#5f6368';
+          box.style.border = '1px solid #e8eaed';
+        }
+        box.innerHTML = html;
+        box.style.display = '';
+      })
+      .withFailureHandler(function() { box.style.display = 'none'; })
+      .consoleCalculatedCheckingBalance(ym);
+  }
+
+  function saveReconciliation() {
+    document.getElementById('rc-err').innerHTML = '';
+    var payload = {
+      ym: document.getElementById('rc-ym').value.trim(),
+      balance: Number(document.getElementById('rc-bal').value),
+      notes: document.getElementById('rc-notes').value.trim(),
+    };
+    if (!/^\d{4}-\d{2}$/.test(payload.ym)) {
+      document.getElementById('rc-err').innerHTML =
+        '<div class="err-banner">Year-month must be in YYYY-MM format.</div>';
+      return;
+    }
+    if (!isFinite(payload.balance)) {
+      document.getElementById('rc-err').innerHTML =
+        '<div class="err-banner">Enter a numeric balance.</div>';
+      return;
+    }
+    document.getElementById('rc-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('rc-save').disabled = false;
+        document.getElementById('rc-notes').value = '';
+        loadReconciliations();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('rc-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('rc-save').disabled = false;
+      })
+      .consoleSaveReconciliation(payload);
+  }
+
+  /* Hook bal/ym field changes to re-compute variance */
+  document.addEventListener('change', function(ev) {
+    var t = ev.target;
+    if (t && (t.id === 'rc-ym' || t.id === 'rc-bal')) updateReconciliationVariance();
+  });
+  document.addEventListener('blur', function(ev) {
+    var t = ev.target;
+    if (t && (t.id === 'rc-ym' || t.id === 'rc-bal')) updateReconciliationVariance();
+  }, true);
+
+  /* REVIEW
+   * Architecture: fetch the FULL queue once, then advance through it
+   * client-side. Skip For Now pushes the current item's sheetRow into a
+   * skipped-set; the renderer picks the next item not in that set.
+   * When all items are either categorized or skipped, show 'All caught up'
+   * with a hint that skipped items will reappear on next reload.
+   */
+  var reviewCats = null;
+  var reviewQueue = [];
+  var reviewSkipped = {};   // map: sheetRow -> true
+  var reviewIndex = 0;       // index into reviewQueue (advances forward)
+  var reviewCurrent = null;
+  var reviewTab = 'charges'; // 'charges' | 'income'
+  var incomeQueue = [];       // offerings (credits already categorized)
+
+  function rvSwitchTab(tab) {
+    reviewTab = tab;
+    var isCharges = tab === 'charges';
+    // Charges tab styling
+    document.getElementById('rv-tab-charges').style.borderBottom =
+      isCharges ? '2px solid #1a73e8' : '2px solid transparent';
+    document.getElementById('rv-tab-charges').style.color =
+      isCharges ? '#1a73e8' : '#5f6368';
+    document.getElementById('rv-tab-charges').style.fontWeight =
+      isCharges ? '600' : '500';
+    // Income tab styling
+    document.getElementById('rv-tab-income').style.borderBottom =
+      !isCharges ? '2px solid #1a73e8' : '2px solid transparent';
+    document.getElementById('rv-tab-income').style.color =
+      !isCharges ? '#1a73e8' : '#5f6368';
+    document.getElementById('rv-tab-income').style.fontWeight =
+      !isCharges ? '600' : '500';
+    // Show / hide content panes
+    document.getElementById('rv-content').style.display = isCharges ? '' : 'none';
+    document.getElementById('rv-income-content').style.display = isCharges ? 'none' : '';
+  }
+
+  function loadReviewQueue() {
+    document.getElementById('rv-err').innerHTML = '';
+    document.getElementById('rv-content').innerHTML = '<div class="loading">Loading queue…</div>';
+    document.getElementById('rv-income-content').innerHTML = '<div class="loading">Loading…</div>';
+    // Reset to charges tab on fresh load
+    rvSwitchTab('charges');
+    if (reviewCats) { fetchReviewQueue(); return; }
+    google.script.run
+      .withSuccessHandler(function(c) { reviewCats = c; fetchReviewQueue(); })
+      .withFailureHandler(function(e) {
+        document.getElementById('rv-content').innerHTML = '';
+        document.getElementById('rv-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleGetCategoryList();
+  }
+
+  function fetchReviewQueue() {
+    google.script.run
+      .withSuccessHandler(function(data) {
+        reviewQueue = (data && data.needs_review) ? data.needs_review : [];
+        incomeQueue = (data && data.offerings)    ? data.offerings    : [];
+        reviewIndex = 0;
+        // Don't reset reviewSkipped — skipping is intentionally session-local
+        // but we want skipped items to stay skipped until the user explicitly
+        // clears them or reopens the sidebar.
+        // Update the charges badge in the tab
+        var badge = document.getElementById('rv-charges-badge');
+        var pending = reviewQueue.length;
+        if (badge) {
+          badge.innerHTML = pending > 0
+            ? ' <span class="badge" style="font-size:11px; padding:2px 7px;">' + pending + '</span>'
+            : '';
+        }
+        var incomeBadge = document.getElementById('rv-income-badge');
+        var incomePending = incomeQueue.length;
+        if (incomeBadge) {
+          incomeBadge.innerHTML = incomePending > 0
+            ? ' <span class="badge" style="font-size:11px; padding:2px 7px;">' + incomePending + '</span>'
+            : '';
+        }
+        renderNextReviewItem();
+        renderIncomeTab();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('rv-content').innerHTML = '';
+        document.getElementById('rv-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleGetReviewItems();
+  }
+
+  /* Render the Income tab — income transactions needing review.
+   * The user must assign each one to the correct fund. */
+  function renderIncomeTab() {
+    var c = document.getElementById('rv-income-content');
+    if (!incomeQueue || !incomeQueue.length) {
+      c.innerHTML =
+        '<div style="text-align:center; padding:24px; color:#5f6368;">' +
+          '<div style="font-size:42px; margin-bottom:10px;">✓</div>' +
+          '<div style="font-weight:600; font-size:16px; margin-bottom:4px;">All income reviewed!</div>' +
+          '<div style="font-size:14px;">No income transactions need review.<br>Income matched by a saved rule is already categorized.</div>' +
+        '</div>' +
+        '<button class="primary" onclick="goto(\'home\')">Back to Home</button>';
+      return;
+    }
+    var total = incomeQueue.reduce(function(s, t) { return s + Math.abs(Number(t.amount)); }, 0);
+    var html =
+      '<div style="font-size:12px; color:#5f6368; margin-bottom:10px;">' +
+        escapeHtml(incomeQueue.length + ' income transaction' + (incomeQueue.length === 1 ? '' : 's') +
+          ' need review — ' + formatMoney(total) + ' total') +
+        '<br><span style="color:#80868b;">Tap any row to assign it to the correct fund.</span>' +
+      '</div>';
+    html += incomeQueue.map(function(t) {
+      var amtStr = formatMoney(Math.abs(Number(t.amount)));
+      return '<button class="fund-row" onclick="openEditTransaction(' + t.sheetRow + ',\'review\')" ' +
+        'style="margin-bottom:6px; min-height:60px;">' +
+        '<div style="flex:1; min-width:0;">' +
+          '<div style="font-size:12px; color:#5f6368;">' + escapeHtml(t.dateStr) +
+            (t.check ? ' • #' + escapeHtml(t.check) : '') + '</div>' +
+          '<div style="font-weight:500; font-size:14px; word-break:break-word;">' +
+            escapeHtml(t.description) + '</div>' +
+          '<div style="font-size:11px; color:#80868b;">' +
+            escapeHtml(t.categoryCode + ' — ' + (t.categoryName || '?')) + '</div>' +
+        '</div>' +
+        '<div style="font-weight:700; font-size:15px; color:#137333; margin-left:8px; white-space:nowrap;">+' +
+          escapeHtml(amtStr) + '</div>' +
+      '</button>';
+    }).join('');
+    c.innerHTML = html;
+  }
+
+
+  function renderNextReviewItem() {
+    // Advance past skipped items to find the next un-skipped one
+    while (reviewIndex < reviewQueue.length &&
+           reviewSkipped[reviewQueue[reviewIndex].sheetRow]) {
+      reviewIndex++;
+    }
+    var item = (reviewIndex < reviewQueue.length) ? reviewQueue[reviewIndex] : null;
+    reviewCurrent = item;
+    renderReviewItemUI(item);
+  }
+
+  function renderReviewItemUI(item) {
+    var c = document.getElementById('rv-content');
+    var skippedCount = countSkipped();
+    if (!item) {
+      // Empty state. If there are skipped items, offer to clear and re-review.
+      var html =
+        '<div style="text-align:center; padding:24px; color:#5f6368;">' +
+          '<div style="font-size:42px; margin-bottom:10px;">✓</div>' +
+          '<div style="font-weight:600; font-size:16px; margin-bottom:4px;">All caught up!</div>' +
+          '<div style="font-size:14px;">No transactions need review' +
+          (skippedCount > 0 ? ' (' + skippedCount + ' skipped)' : '') + '.</div>' +
+        '</div>';
+      if (skippedCount > 0) {
+        html += '<button class="secondary" onclick="reviewClearSkipped()">' +
+                'Re-review skipped (' + skippedCount + ')</button>';
+      }
+      html += '<button class="primary" onclick="goto(\'home\')">Back to Home</button>';
+      c.innerHTML = html;
+      return;
+    }
+    var isIncome = Number(item.amount) < 0;
+    var amountStr = formatMoney(Math.abs(item.amount));
+    var displayAmount = isIncome ? '+' + amountStr : amountStr;
+    var merchant = guessMerchant(item.description);
+    var opts = buildReviewCategoryOptions(isIncome);
+    var totalCount = reviewQueue.length;
+    var unskippedCount = totalCount - skippedCount;
+    var positionLabel = unskippedCount > 1
+      ? (reviewIndex + 1 - skippedRowsBefore(reviewIndex)) + ' of ' + unskippedCount
+      : '';
+    c.innerHTML =
+      (positionLabel
+        ? '<div style="font-size:12px; color:#5f6368; margin-bottom:6px;">' +
+            escapeHtml(positionLabel) +
+            (skippedCount > 0 ? ' • ' + skippedCount + ' skipped' : '') +
+          '</div>'
+        : '') +
+      '<div style="background:#f8f9fa; border-radius:8px; padding:14px; margin-bottom:14px;">' +
+        '<div style="color:#5f6368; font-size:13px;">' + escapeHtml(item.dateStr) +
+          (item.check ? ' • Check #' + escapeHtml(item.check) : '') + '</div>' +
+        '<div style="font-weight:600; margin:6px 0; word-break:break-word; font-size:15px;">' +
+          escapeHtml(item.description) + '</div>' +
+        '<div style="font-size:20px; font-weight:700; color:' + (isIncome ? '#137333' : '#c5221f') + ';">' +
+          escapeHtml(displayAmount) + '</div>' +
+      '</div>' +
+      '<div class="field">' +
+        '<label>Category</label>' +
+        '<select id="rv-cat">' + opts + '</select>' +
+      '</div>' +
+      '<div style="display:flex; align-items:center; gap:8px; margin:12px 0;">' +
+        '<input type="checkbox" id="rv-save-rule" style="width:18px; height:18px;">' +
+        '<label for="rv-save-rule" style="margin:0; font-size:14px;">Save as a rule for future imports</label>' +
+      '</div>' +
+      '<div class="field">' +
+        '<label>Match pattern</label>' +
+        '<input type="text" id="rv-pattern" value="' + escapeAttr(merchant) + '">' +
+      '</div>' +
+      '<button class="primary" onclick="saveReviewAndNext()">Save &amp; Next</button>' +
+      '<button class="secondary" onclick="reviewSplit()">Split into multiple categories…</button>' +
+      '<button class="secondary" onclick="reviewSkipForNow()">Skip for now</button>';
+  }
+
+  function countSkipped() {
+    var n = 0;
+    for (var i = 0; i < reviewQueue.length; i++) {
+      if (reviewSkipped[reviewQueue[i].sheetRow]) n++;
+    }
+    return n;
+  }
+
+  function skippedRowsBefore(idx) {
+    // For position display: "3 of 5" should count un-skipped items only.
+    var n = 0;
+    for (var i = 0; i < idx; i++) {
+      if (reviewSkipped[reviewQueue[i].sheetRow]) n++;
+    }
+    return n;
+  }
+
+  function buildReviewCategoryOptions(isIncome) {
+    if (!reviewCats) return '<option value="">[loading]</option>';
+    var html = '';
+    if (isIncome) {
+      html += '<optgroup label="Funds (income)">';
+      reviewCats.funds.forEach(function(f) {
+        html += '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+      });
+      html += '</optgroup>';
+      html += '<optgroup label="Expense Categories">';
+    } else {
+      html += '<optgroup label="Expense Categories">';
+    }
+    reviewCats.expenses.forEach(function(e) {
+      html += '<option value="' + escapeAttr(e.code) + '">' + escapeHtml(e.code + ' — ' + e.name) + '</option>';
+    });
+    html += '</optgroup>';
+    if (!isIncome) {
+      html += '<optgroup label="Income (Funds)">';
+      reviewCats.funds.forEach(function(f) {
+        html += '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+      });
+      html += '</optgroup>';
+    }
+    html += '<optgroup label="Other">';
+    html += '<option value="MISC">Miscellaneous Expense</option>';
+    html += '<option value="SKIP">Skip (transfer / not budget)</option>';
+    html += '</optgroup>';
+    return html;
+  }
+
+  function saveReviewAndNext() {
+    if (!reviewCurrent) return;
+    var code = document.getElementById('rv-cat').value;
+    var saveRule = document.getElementById('rv-save-rule').checked;
+    var pattern = document.getElementById('rv-pattern').value.trim();
+    google.script.run
+      .withSuccessHandler(function() {
+        reviewIndex++;
+        renderNextReviewItem();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('rv-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .saveReviewDecision(reviewCurrent.sheetRow, code, saveRule, pattern);
+  }
+
+  function reviewSkipForNow() {
+    if (!reviewCurrent) return;
+    reviewSkipped[reviewCurrent.sheetRow] = true;
+    reviewIndex++;
+    renderNextReviewItem();
+  }
+
+  function reviewClearSkipped() {
+    reviewSkipped = {};
+    reviewIndex = 0;
+    renderNextReviewItem();
+  }
+
+  function reviewSplit() {
+    if (!reviewCurrent) return;
+    var row = reviewCurrent.sheetRow;
+    // Show a pending notice first (append a new node, never use innerHTML += which re-parses)
+    var notice = document.createElement('div');
+    notice.id = 'rv-split-notice';
+    notice.style.cssText = 'margin-top:10px; padding:10px; background:#f8f9fa; border:1px solid #e8eaed; border-radius:6px; font-size:13px; color:#5f6368;';
+    notice.textContent = 'Opening split dialog…';
+    var container = document.getElementById('rv-content');
+    // Remove any stale notice from a previous attempt
+    var old = document.getElementById('rv-split-notice');
+    if (old) old.parentNode.removeChild(old);
+    container.appendChild(notice);
+
+    google.script.run
+      .withSuccessHandler(function() {
+        notice.style.background = '#fff8e1';
+        notice.style.borderColor = '#fde293';
+        notice.style.color = '#5c4400';
+        notice.textContent =
+          'Split dialog is opening — the sidebar will switch to the split screen. Return here via ← Home → Review when done.';
+      })
+      .withFailureHandler(function(e) {
+        notice.style.background = '#fce8e6';
+        notice.style.borderColor = '#f4b8b3';
+        notice.style.color = '#c5221f';
+        notice.textContent = 'Split dialog error: ' + errMsg(e);
+      })
+      .showSplitDialog(row);
+  }
+
+  /* Split from the Edit Transaction screen (covers income tab items too) */
+  function editTxnSplit() {
+    if (!editingRow) return;
+    var btn = document.getElementById('etx-split-btn');
+    var statusEl = document.getElementById('etx-split-status');
+    if (btn) btn.disabled = true;
+    statusEl.style.display = '';
+    statusEl.style.cssText = 'padding:10px; background:#f8f9fa; border:1px solid #e8eaed; border-radius:6px; font-size:13px; color:#5f6368; margin-top:8px;';
+    statusEl.textContent = 'Opening split dialog…';
+
+    google.script.run
+      .withSuccessHandler(function() {
+        if (btn) btn.disabled = false;
+        statusEl.style.background = '#fff8e1';
+        statusEl.style.borderColor = '#fde293';
+        statusEl.style.color = '#5c4400';
+        statusEl.innerHTML =
+          'Split dialog is opening — the sidebar will switch to the split screen. Return here via ← Home when done.';
+      })
+      .withFailureHandler(function(e) {
+        if (btn) btn.disabled = false;
+        statusEl.style.background = '#fce8e6';
+        statusEl.style.borderColor = '#f4b8b3';
+        statusEl.style.color = '#c5221f';
+        statusEl.textContent = 'Split dialog error: ' + errMsg(e);
+      })
+      .showSplitDialog(editingRow);
+  }
+
+  function guessMerchant(desc) {
+    if (!desc) return '';
+    var s = String(desc).replace(/^(POS PURCHASE|ACH (DEBIT|CREDIT)|DEBIT|CREDIT|CHECK CARD|EFT)\s+/i, '');
+    var words = s.split(/\s+/).slice(0, 2);
+    return words.join(' ').replace(/[^A-Za-z0-9 &]/g, '').trim();
+  }
+
+  /* IMPORT */
+  // Cached CSV between the scan step and the import step so the user can
+  // pick a period (or pick another period) without re-uploading the file.
+  var _importCsvText = null;
+  var _importFilename = null;
+  var _importPeriodCount = 0;
+
+  function resetImportScreen() {
+    document.getElementById('imp-err').innerHTML = '';
+    document.getElementById('imp-step-pick').style.display = '';
+    document.getElementById('imp-step-period').style.display = 'none';
+    document.getElementById('imp-step-result').style.display = 'none';
+    document.getElementById('imp-file').value = '';
+    document.getElementById('imp-start').disabled = false;
+    document.getElementById('imp-start').textContent = 'Scan file';
+    _importCsvText = null;
+    _importFilename = null;
+    _importPeriodCount = 0;
+  }
+
+  function startImport() {
+    document.getElementById('imp-err').innerHTML = '';
+    var fileInput = document.getElementById('imp-file');
+    if (!fileInput.files || !fileInput.files.length) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Pick a CSV file first.</div>';
+      return;
+    }
+    var file = fileInput.files[0];
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      _importCsvText = ev.target.result;
+      _importFilename = file.name;
+      document.getElementById('imp-start').disabled = true;
+      document.getElementById('imp-start').textContent = 'Scanning…';
+      google.script.run
+        .withSuccessHandler(onScanComplete)
+        .withFailureHandler(function(e) {
+          document.getElementById('imp-err').innerHTML =
+            '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+          document.getElementById('imp-start').disabled = false;
+          document.getElementById('imp-start').textContent = 'Scan file';
+        })
+        .consoleScanCsvForPeriods(_importCsvText);
+    };
+    reader.onerror = function() {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Couldn\'t read the file.</div>';
+    };
+    reader.readAsText(file);
+  }
+
+  function onScanComplete(result) {
+    document.getElementById('imp-start').disabled = false;
+    document.getElementById('imp-start').textContent = 'Scan file';
+    if (result.error) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">' + escapeHtml(result.error) + '</div>';
+      return;
+    }
+    if (!result.periods || !result.periods.length) {
+      var msg = 'No transactions from ' + result.hardFloorYear +
+        ' or later were found in this file.';
+      if (result.skippedPre) {
+        msg += ' (Ignored ' + result.skippedPre +
+          ' transaction(s) from before ' + result.hardFloorYear + '.)';
+      }
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">' + escapeHtml(msg) + '</div>';
+      return;
+    }
+
+    _importPeriodCount = result.periods.length;
+    var totalEligible = 0;
+    var sel = document.getElementById('imp-period-select');
+    var opts = ['<option value="">— select a period —</option>'];
+    opts.push('<option value="__all__">All eligible (' +
+      result.hardFloorYear + '+) — see total below</option>');
+    for (var i = 0; i < result.periods.length; i++) {
+      var p = result.periods[i];
+      totalEligible += p.count;
+      opts.push('<option value="' + escapeHtml(p.ym) + '">' +
+        escapeHtml(p.label) + '</option>');
+    }
+    sel.innerHTML = opts.join('');
+
+    var summaryParts = [];
+    summaryParts.push(result.periods.length + ' period(s) eligible to import');
+    summaryParts.push(totalEligible + ' transaction(s) total from ' +
+      result.hardFloorYear + ' onward');
+    if (result.skippedPre) {
+      summaryParts.push(result.skippedPre + ' pre-' + result.hardFloorYear +
+        ' transaction(s) ignored (hard floor)');
+    }
+    if (result.skippedPending) {
+      summaryParts.push(result.skippedPending + ' pending transaction(s) skipped');
+    }
+    if (result.skippedUnparseable) {
+      summaryParts.push(result.skippedUnparseable + ' row(s) with unparseable dates');
+    }
+    document.getElementById('imp-scan-summary').innerHTML =
+      summaryParts.map(escapeHtml).join('<br>');
+
+    document.getElementById('imp-step-pick').style.display = 'none';
+    document.getElementById('imp-step-result').style.display = 'none';
+    document.getElementById('imp-step-period').style.display = '';
+  }
+
+  function confirmImport() {
+    var sel = document.getElementById('imp-period-select');
+    var val = sel.value;
+    if (!val) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Pick a period first, or click "Import all eligible".</div>';
+      return;
+    }
+    doImport(val === '__all__' ? null : val);
+  }
+
+  function importAllEligible() {
+    document.getElementById('imp-err').innerHTML = '';
+    doImport(null);
+  }
+
+  function doImport(filterYM) {
+    document.getElementById('imp-err').innerHTML = '';
+    if (!_importCsvText) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">No file in memory. Please pick a file again.</div>';
+      return;
+    }
+    var confirmBtn = document.getElementById('imp-confirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = 'Importing…';
+    }
+    google.script.run
+      .withSuccessHandler(onImportComplete)
+      .withFailureHandler(function(e) {
+        document.getElementById('imp-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        if (confirmBtn) {
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Import selected period';
+        }
+      })
+      .consoleImportCsv(_importCsvText, _importFilename, {filterYM: filterYM});
+  }
+
+  function goBackToPeriodPicker() {
+    document.getElementById('imp-err').innerHTML = '';
+    document.getElementById('imp-step-result').style.display = 'none';
+    document.getElementById('imp-step-period').style.display = '';
+    var confirmBtn = document.getElementById('imp-confirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Import selected period';
+    }
+    // Reset the dropdown so the user has to make a fresh choice
+    var sel = document.getElementById('imp-period-select');
+    if (sel) sel.value = '';
+  }
+
+  function onImportComplete(result) {
+    var confirmBtn = document.getElementById('imp-confirm');
+    if (confirmBtn) {
+      confirmBtn.disabled = false;
+      confirmBtn.textContent = 'Import selected period';
+    }
+    if (result.error) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">' + escapeHtml(result.error) + '</div>';
+      return;
+    }
+    var lines = [];
+    lines.push('Imported: ' + result.imported);
+    if (result.autoCat) lines.push('Auto-categorized: ' + result.autoCat);
+    if (result.needsReview) lines.push('Need review: ' + result.needsReview);
+    if (result.skippedDup) lines.push('Already imported (skipped): ' + result.skippedDup);
+    if (result.skippedPending) lines.push('Pending skipped: ' + result.skippedPending);
+    if (result.skippedPre) lines.push('Pre-2026 skipped (hard floor): ' + result.skippedPre);
+    if (result.skippedOtherPeriod) lines.push('Other periods in file (skipped): ' + result.skippedOtherPeriod);
+    if (result.skippedHistorical) lines.push('Pre-go-live (not recalced): ' + result.skippedHistorical);
+    document.getElementById('imp-summary').innerHTML = lines.map(escapeHtml).join('<br>');
+
+    // Move to step 2 — reconciliation prompt
+    document.getElementById('imp-step-pick').style.display = 'none';
+    document.getElementById('imp-step-period').style.display = 'none';
+    document.getElementById('imp-step-result').style.display = '';
+
+    // Offer to import another period if the scanned file had more than one
+    var moreEl = document.getElementById('imp-more-periods');
+    if (moreEl) {
+      moreEl.style.display = _importPeriodCount > 1 ? '' : 'none';
+    }
+
+    if (result.inferredYM) {
+      document.getElementById('imp-rec-ym').value = result.inferredYM;
+    }
+    document.getElementById('imp-rec-notes').value =
+      'Recorded after importing ' + (result.imported || 0) + ' transactions';
+  }
+
+  function saveImportReconciliation() {
+    document.getElementById('imp-err').innerHTML = '';
+    var payload = {
+      ym: document.getElementById('imp-rec-ym').value.trim(),
+      balance: Number(document.getElementById('imp-rec-bal').value),
+      notes: document.getElementById('imp-rec-notes').value.trim(),
+    };
+    if (!/^\d{4}-\d{2}$/.test(payload.ym)) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Year-month must be YYYY-MM.</div>';
+      return;
+    }
+    if (!isFinite(payload.balance)) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Enter a numeric balance.</div>';
+      return;
+    }
+    document.getElementById('imp-rec-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('imp-rec-save').disabled = false;
+        goto('home');
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('imp-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('imp-rec-save').disabled = false;
+      })
+      .consoleSaveReconciliation(payload);
+  }
+
+  function skipImportReconciliation() { goto('home'); }
+
+  /* SETTINGS */
+  function loadSettings() {
+    document.getElementById('set-err').innerHTML = '';
+    document.getElementById('set-ok').innerHTML = '';
+    // Show 'loading…' immediately so user knows the call is in flight.
+    document.getElementById('set-version').textContent = 'loading…';
+    document.getElementById('set-tabs-hidden').textContent = 'Hidden tabs: loading…';
+    google.script.run
+      .withSuccessHandler(function(state) {
+        try {
+          if (!state) {
+            document.getElementById('set-err').innerHTML =
+              '<div class="err-banner">Settings state was empty. Check that Code.gs is updated.</div>';
+            document.getElementById('set-version').textContent = '(empty)';
+            document.getElementById('set-tabs-hidden').textContent = 'Hidden tabs: (empty)';
+            return;
+          }
+          document.getElementById('set-golive').value = state.goLive || '';
+          document.getElementById('set-version').textContent = state.buildVersion || '(no version)';
+          var hc = (state.hiddenCount === undefined || state.hiddenCount === null)
+            ? '(unknown)' : state.hiddenCount;
+          document.getElementById('set-tabs-hidden').textContent = 'Hidden tabs: ' + hc;
+        } catch (e) {
+          document.getElementById('set-err').innerHTML =
+            '<div class="err-banner">Render error: ' + escapeHtml(errMsg(e)) + '</div>';
+        }
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('set-version').textContent = '(error)';
+        document.getElementById('set-tabs-hidden').textContent = 'Hidden tabs: (error)';
+        document.getElementById('set-err').innerHTML =
+          '<div class="err-banner">Couldn\'t load settings: ' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleGetSettingsState();
+  }
+
+  function settingsShowAllTabs() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function(r) {
+        showSettingsOk('Unhid ' + r.shown + ' tab(s). Use ⚙️ → Hide Utility Tabs to re-hide.');
+        loadSettings();
+      })
+      .withFailureHandler(handleSettingsErr)
+      .consoleShowAllTabs();
+  }
+
+  function settingsHideUtilityTabs() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function(r) {
+        showSettingsOk('Hid ' + r.hidden + ' utility tab(s).');
+        loadSettings();
+      })
+      .withFailureHandler(handleSettingsErr)
+      .consoleHideUtilityTabs();
+  }
+
+  function settingsSetGoLive() {
+    var v = document.getElementById('set-golive').value.trim();
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function(r) {
+        showSettingsOk('Go-Live Month set to ' + r.goLive);
+      })
+      .withFailureHandler(handleSettingsErr)
+      .consoleSetGoLiveMonth(v);
+  }
+
+  function settingsApplyColors() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function() { showSettingsOk('Color coding applied.'); })
+      .withFailureHandler(handleSettingsErr)
+      .consoleApplyColorCoding();
+  }
+
+  function settingsValidateRules() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function(r) {
+        var msg = r.invalid === 0
+          ? 'All ' + r.total + ' rules are valid.'
+          : r.invalid + ' of ' + r.total + ' rule(s) have invalid codes. Open the Rules tab to fix (Settings → Show All Tabs).';
+        showSettingsOk(msg);
+      })
+      .withFailureHandler(handleSettingsErr)
+      .consoleValidateRules();
+  }
+
+  function settingsRefreshReadme() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function() { showSettingsOk('README tab refreshed.'); })
+      .withFailureHandler(handleSettingsErr)
+      .consoleRefreshReadme();
+  }
+
+  function showSettingsBusy() {
+    document.getElementById('set-err').innerHTML = '';
+    document.getElementById('set-ok').innerHTML =
+      '<div style="padding:8px; color:#5f6368; font-style:italic;">Working…</div>';
+  }
+  function showSettingsOk(msg) {
+    document.getElementById('set-err').innerHTML = '';
+    document.getElementById('set-ok').innerHTML =
+      '<div class="ok-banner">' + escapeHtml(msg) + '</div>';
+  }
+  function handleSettingsErr(e) {
+    document.getElementById('set-ok').innerHTML = '';
+    document.getElementById('set-err').innerHTML =
+      '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+  }
+
+  /* LEGACY BRIDGES */
+  function openLegacyImport() { google.script.run.showImportSidebar(); }
+  function openLegacyReview() { google.script.run.showReviewSidebar(); }
+
+  /* UTIL */
+  function errMsg(e) { return (e && e.message) || String(e); }
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+  function escapeAttr(s) { return escapeHtml(s); }
+  function formatMoney(n) {
+    var v = Number(n) || 0;
+    var sign = v < 0 ? '-' : '';
+    var abs = Math.abs(v).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return sign + '$' + abs;
+  }
+
+
+  /* ══════════════════════════════════════════════════════════════════
+     SETUP DETECTION
+     ══════════════════════════════════════════════════════════════════ */
+
+  function checkSetupOnLoad() {
+    google.script.run
+      .withSuccessHandler(function(status) {
+        if (status && status.setupNeeded) {
+          // Show the setup banner on the home screen
+          var banner = document.getElementById('home-setup-banner');
+          if (banner) banner.style.display = '';
+        }
+      })
+      .withFailureHandler(function() { /* silent */ })
+      .consoleCheckSetupNeeded();
+  }
+
+  function runExistingSetup() {
+    document.getElementById('setup-err').innerHTML = '';
+    document.getElementById('setup-ok').innerHTML =
+      '<div style="padding:8px; color:#5f6368; font-style:italic;">Creating system tabs…</div>';
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('setup-ok').innerHTML =
+          '<div class="ok-banner">✓ Setup complete! All system tabs created.</div>';
+        setTimeout(function() { goto('home'); }, 1800);
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('setup-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('setup-ok').innerHTML = '';
+      })
+      .consoleFirstTimeSetup();
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     BUDGET EDITOR (ongoing editing of existing year tabs)
+     ══════════════════════════════════════════════════════════════════ */
+
+  var _budgetYear   = null;
+  var _budgetStruct = null;
+  var _budgetEdit   = null; // { isCategory, row, code } when editing existing
+
+  function loadBudgetEditor() {
+    document.getElementById('budget-err').innerHTML = '';
+    document.getElementById('budget-ok').innerHTML = '';
+    document.getElementById('budget-footer').style.display = 'none';
+    document.getElementById('budget-content').innerHTML =
+      '<div class="loading">Loading year tabs…</div>';
+
+    google.script.run
+      .withSuccessHandler(function(years) {
+        var sel = document.getElementById('budget-year-sel');
+        if (!years || !years.length) {
+          sel.innerHTML = '<option value="">No year tabs yet</option>';
+          document.getElementById('budget-content').innerHTML =
+            '<div class="stub-card"><div class="stub-title">No budget year tabs yet.</div>' +
+            'Use "+ Create New Year Tab" below to build one.</div>';
+          return;
+        }
+        var current = String(new Date().getFullYear());
+        sel.innerHTML = years.map(function(y) {
+          return '<option value="' + escapeAttr(y) + '"' +
+            (y === current ? ' selected' : '') + '>' + escapeHtml(y) + '</option>';
+        }).join('');
+        document.getElementById('budget-footer').style.display = '';
+        loadBudgetYear();
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('budget-content').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleBudgetListYears();
+  }
+
+  function loadBudgetYear() {
+    var year = document.getElementById('budget-year-sel').value;
+    if (!year) return;
+    _budgetYear = year;
+    document.getElementById('budget-content').innerHTML =
+      '<div class="loading">Loading…</div>';
+    google.script.run
+      .withSuccessHandler(function(struct) {
+        _budgetStruct = struct;
+        renderBudgetStructure(struct, 'budget-content');
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('budget-content').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleBudgetGetStructure(year);
+  }
+
+  function renderBudgetStructure(struct, containerId) {
+    var el = document.getElementById(containerId);
+    if (!struct || !struct.exists || !struct.categories.length) {
+      el.innerHTML =
+        '<div class="stub-card"><div class="stub-title">No budget entries yet for ' +
+        escapeHtml(String(struct ? struct.year : '')) +
+        '.</div>Use "+ Add Category" below to build your budget.</div>';
+      return;
+    }
+    var html = '';
+    struct.categories.forEach(function(cat) {
+      html += '<div class="budget-section"><div class="budget-cat-card">';
+      html += '<div class="budget-cat-header">';
+      html += '<span class="budget-cat-code">' + escapeHtml(cat.code) + '</span>';
+      html += '<span class="budget-cat-name">' + escapeHtml(cat.name) + '</span>';
+      html += '<button class="bud-edit-btn" onclick=\'budgetEditCat(' +
+        JSON.stringify({code:cat.code, name:cat.name, row:cat.row}) + ')\'>Edit</button>';
+      html += '</div>';
+
+      cat.lineItems.forEach(function(item) {
+        html += '<div class="budget-item-row">';
+        html += '<span class="budget-item-code">' + escapeHtml(item.code) + '</span>';
+        html += '<span class="budget-item-name">' + escapeHtml(item.name) + '</span>';
+        html += '<span class="budget-item-amt">' +
+          (item.budgeted ? formatMoney(item.budgeted) : '—') + '</span>';
+        html += '<button class="bud-edit-btn" onclick=\'budgetEditItem(' +
+          JSON.stringify({code:item.code, name:item.name, budgeted:item.budgeted, row:item.row}) +
+          ',' + JSON.stringify(cat.code) + ')\'>Edit</button>';
+        html += '</div>';
+      });
+
+      html += '<button class="add-item-btn" onclick="budgetOpenAddItem(\'' +
+        escapeAttr(cat.code) + '\')">+ Add Line Item</button>';
+      html += '</div></div>';
+    });
+    el.innerHTML = html;
+  }
+
+  /* ── Open forms ────────────────────────────────────────────────── */
+
+  function budgetOpenAddCat() {
+    _budgetEdit = null;
+    document.getElementById('bcat-title').textContent = 'Add Category';
+    document.getElementById('bcat-code').value = '';
+    document.getElementById('bcat-code').readOnly = false;
+    document.getElementById('bcat-name').value = '';
+    document.getElementById('bcat-err').innerHTML = '';
+    document.getElementById('bcat-delete-wrap').style.display = 'none';
+    document.getElementById('bcat-save').disabled = false;
+
+    // Auto-suggest next code
+    if (_budgetYear) {
+      google.script.run
+        .withSuccessHandler(function(code) {
+          if (!document.getElementById('bcat-code').value)
+            document.getElementById('bcat-code').value = code;
+        })
+        .withFailureHandler(function() {})
+        .consoleBudgetSuggestCategoryCode(_budgetYear);
+    }
+    goto('budget-cat-form');
+  }
+
+  function budgetEditCat(cat) {
+    _budgetEdit = { isCategory: true, row: cat.row };
+    document.getElementById('bcat-title').textContent = 'Edit Category';
+    document.getElementById('bcat-code').value = cat.code;
+    document.getElementById('bcat-code').readOnly = false;
+    document.getElementById('bcat-name').value = cat.name;
+    document.getElementById('bcat-err').innerHTML = '';
+    document.getElementById('bcat-delete-wrap').style.display = '';
+    document.getElementById('bcat-save').disabled = false;
+    goto('budget-cat-form');
+  }
+
+  function saveBudgetCategory() {
+    document.getElementById('bcat-err').innerHTML = '';
+    var code = document.getElementById('bcat-code').value.trim();
+    var name = document.getElementById('bcat-name').value.trim();
+    document.getElementById('bcat-save').disabled = true;
+
+    var onSuccess = function(r) {
+      _budgetStruct = r.structure;
+      document.getElementById('bcat-save').disabled = false;
+      goto('budget');
+    };
+    var onFail = function(e) {
+      document.getElementById('bcat-err').innerHTML =
+        '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      document.getElementById('bcat-save').disabled = false;
+    };
+
+    if (_budgetEdit) {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail)
+        .consoleBudgetUpdateItem({
+          year: _budgetYear, sheetRow: _budgetEdit.row,
+          newName: name, isCategory: true,
+        });
+    } else {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail)
+        .consoleBudgetAddCategory({ year: _budgetYear, code: code, name: name });
+    }
+  }
+
+  function deleteBudgetCategory() {
+    if (!_budgetEdit) return;
+    if (!confirm('Delete this category header? This removes only the header row — line items below it are NOT automatically deleted.')) return;
+    document.getElementById('bcat-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function(r) {
+        _budgetStruct = r.structure;
+        document.getElementById('bcat-save').disabled = false;
+        goto('budget');
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('bcat-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('bcat-save').disabled = false;
+      })
+      .consoleBudgetDeleteItem({ year: _budgetYear, sheetRow: _budgetEdit.row });
+  }
+
+  function budgetOpenAddItem(parentCatCode) {
+    _budgetEdit = null;
+    document.getElementById('bitem-title').textContent = 'Add Line Item';
+    document.getElementById('bitem-code').value = '';
+    document.getElementById('bitem-code').readOnly = false;
+    document.getElementById('bitem-name').value = '';
+    document.getElementById('bitem-budgeted').value = '';
+    document.getElementById('bitem-err').innerHTML = '';
+    document.getElementById('bitem-delete-wrap').style.display = 'none';
+    document.getElementById('bitem-save').disabled = false;
+    _renderItemCatDropdown(parentCatCode);
+
+    if (_budgetYear && parentCatCode) {
+      google.script.run
+        .withSuccessHandler(function(code) {
+          if (!document.getElementById('bitem-code').value)
+            document.getElementById('bitem-code').value = code;
+        })
+        .withFailureHandler(function() {})
+        .consoleBudgetSuggestLineCode(_budgetYear, parentCatCode);
+    }
+    goto('budget-item-form');
+  }
+
+  function budgetEditItem(item, parentCatCode) {
+    _budgetEdit = { isCategory: false, row: item.row };
+    document.getElementById('bitem-title').textContent = 'Edit Line Item';
+    document.getElementById('bitem-code').value = item.code;
+    document.getElementById('bitem-code').readOnly = false;
+    document.getElementById('bitem-name').value = item.name;
+    document.getElementById('bitem-budgeted').value = item.budgeted || '';
+    document.getElementById('bitem-err').innerHTML = '';
+    document.getElementById('bitem-delete-wrap').style.display = '';
+    document.getElementById('bitem-save').disabled = false;
+    _renderItemCatDropdown(parentCatCode);
+    goto('budget-item-form');
+  }
+
+  function _renderItemCatDropdown(selectedCode) {
+    var sel = document.getElementById('bitem-cat-sel');
+    var cats = (_budgetStruct && _budgetStruct.categories) ? _budgetStruct.categories : [];
+    sel.innerHTML = cats
+      .filter(function(c) { return c.code !== '0000'; })
+      .map(function(c) {
+        return '<option value="' + escapeAttr(c.code) + '"' +
+          (c.code === selectedCode ? ' selected' : '') + '>' +
+          escapeHtml(c.code + ' — ' + c.name) + '</option>';
+      }).join('');
+  }
+
+  function bitemSuggestCode() {
+    var catCode = document.getElementById('bitem-cat-sel').value;
+    if (!catCode || !_budgetYear || _budgetEdit) return;
+    google.script.run
+      .withSuccessHandler(function(code) {
+        document.getElementById('bitem-code').value = code;
+      })
+      .withFailureHandler(function() {})
+      .consoleBudgetSuggestLineCode(_budgetYear, catCode);
+  }
+
+  function saveBudgetItem() {
+    document.getElementById('bitem-err').innerHTML = '';
+    var code       = document.getElementById('bitem-code').value.trim();
+    var name       = document.getElementById('bitem-name').value.trim();
+    var budgeted   = document.getElementById('bitem-budgeted').value;
+    var parentCode = document.getElementById('bitem-cat-sel').value;
+    document.getElementById('bitem-save').disabled = true;
+
+    var onSuccess = function(r) {
+      _budgetStruct = r.structure;
+      document.getElementById('bitem-save').disabled = false;
+      goto('budget');
+    };
+    var onFail = function(e) {
+      document.getElementById('bitem-err').innerHTML =
+        '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+      document.getElementById('bitem-save').disabled = false;
+    };
+
+    if (_budgetEdit) {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail)
+        .consoleBudgetUpdateItem({
+          year: _budgetYear, sheetRow: _budgetEdit.row,
+          newName: name, newBudgeted: budgeted, isCategory: false,
+        });
+    } else {
+      google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFail)
+        .consoleBudgetAddLineItem({
+          year: _budgetYear, parentCategoryCode: parentCode,
+          code: code, name: name, budgeted: budgeted,
+        });
+    }
+  }
+
+  function deleteBudgetItem() {
+    if (!_budgetEdit) return;
+    if (!confirm('Delete this line item? Any transactions already categorized to this code will remain.')) return;
+    document.getElementById('bitem-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function(r) {
+        _budgetStruct = r.structure;
+        document.getElementById('bitem-save').disabled = false;
+        goto('budget');
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('bitem-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('bitem-save').disabled = false;
+      })
+      .consoleBudgetDeleteItem({ year: _budgetYear, sheetRow: _budgetEdit.row });
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     BUDGET WIZARD (new budget from scratch)
+     ══════════════════════════════════════════════════════════════════ */
+
+  var _wizYear = null;
+  var _wizCats = []; // [{code, name, items:[{code,name,budgeted}]}]
+
+  function loadBudgetWizard() {
+    _wizYear = null;
+    _wizCats = [];
+    document.getElementById('wiz-err').innerHTML = '';
+    document.getElementById('wiz-ok').innerHTML = '';
+    document.getElementById('wiz-step-year').style.display = '';
+    document.getElementById('wiz-step-build').style.display = 'none';
+    document.getElementById('wiz-cat-adder').style.display = 'none';
+    document.getElementById('wiz-year').value = new Date().getFullYear();
+  }
+
+  function wizBack() {
+    // If we're in build step, go back to year step; otherwise go to setup screen
+    if (document.getElementById('wiz-step-build').style.display !== 'none') {
+      document.getElementById('wiz-step-build').style.display = 'none';
+      document.getElementById('wiz-step-year').style.display = '';
+    } else {
+      goto('setup');
+    }
+  }
+
+  function wizGoToBuild() {
+    var y = parseInt(document.getElementById('wiz-year').value, 10);
+    if (!y || y < 2020 || y > 2099) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Enter a valid year (e.g. 2026).</div>';
+      return;
+    }
+    _wizYear = y;
+    _wizCats = [];
+    document.getElementById('wiz-err').innerHTML = '';
+    document.getElementById('wiz-step-year').style.display = 'none';
+    document.getElementById('wiz-step-build').style.display = '';
+    renderWizCategories();
+  }
+
+  /* ── Inline category adder ─────────────────────────────────────── */
+
+  function wizShowCatAdder() {
+    // Suggest next code
+    var codes = _wizCats.map(function(c) { return parseInt(c.code, 10); }).filter(function(n){ return n > 0; });
+    var nextCode = codes.length ? String(Math.max.apply(null, codes) + 1000) : '1000';
+    document.getElementById('wiz-cat-code').value = nextCode;
+    document.getElementById('wiz-cat-name').value = '';
+    document.getElementById('wiz-cat-adder').style.display = '';
+    document.getElementById('wiz-cat-name').focus();
+  }
+
+  function wizCancelCatAdder() {
+    document.getElementById('wiz-cat-adder').style.display = 'none';
+  }
+
+  function wizConfirmCategory() {
+    var code = document.getElementById('wiz-cat-code').value.trim();
+    var name = document.getElementById('wiz-cat-name').value.trim();
+    document.getElementById('wiz-err').innerHTML = '';
+
+    if (!/^\d{4}$/.test(code) || !code.endsWith('00')) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Category code must be a 4-digit number ending in 00 (e.g. 1000).</div>';
+      return;
+    }
+    if (!name) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Category name is required.</div>';
+      return;
+    }
+    if (_wizCats.some(function(c) { return c.code === code; })) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Code ' + escapeHtml(code) + ' is already in use.</div>';
+      return;
+    }
+    _wizCats.push({ code: code, name: name, items: [] });
+    _wizCats.sort(function(a, b) { return parseInt(a.code) - parseInt(b.code); });
+    wizCancelCatAdder();
+    renderWizCategories();
+  }
+
+  /* ── Inline item adder per category ────────────────────────────── */
+
+  function wizShowItemAdder(catIdx) {
+    // Close any open adder first
+    document.querySelectorAll('.wiz-item-adder').forEach(function(el) {
+      el.style.display = 'none';
+    });
+    var adder = document.getElementById('wiz-item-adder-' + catIdx);
+    if (!adder) return;
+    var cat   = _wizCats[catIdx];
+    var codes = cat.items.map(function(i) { return parseInt(i.code, 10); }).filter(function(n){ return n > 0; });
+    var base  = parseInt(cat.code, 10);
+    var next  = codes.length ? String(Math.max.apply(null, codes) + 10) : String(base + 10);
+    adder.querySelector('.wiz-icode').value    = next;
+    adder.querySelector('.wiz-iname').value    = '';
+    adder.querySelector('.wiz-ibudget').value  = '';
+    adder.style.display = '';
+    adder.querySelector('.wiz-iname').focus();
+  }
+
+  function wizConfirmItem(catIdx) {
+    var adder  = document.getElementById('wiz-item-adder-' + catIdx);
+    var code   = adder.querySelector('.wiz-icode').value.trim();
+    var name   = adder.querySelector('.wiz-iname').value.trim();
+    var budget = adder.querySelector('.wiz-ibudget').value;
+    document.getElementById('wiz-err').innerHTML = '';
+
+    if (!code || !/^\d+$/.test(code)) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Line item code must be a number.</div>';
+      return;
+    }
+    if (code.length === 4 && code.endsWith('00')) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Line item codes cannot end in 00.</div>';
+      return;
+    }
+    if (!name) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Name is required.</div>';
+      return;
+    }
+    // Duplicate check across all categories
+    var dup = false;
+    _wizCats.forEach(function(c) {
+      if (c.items.some(function(i) { return i.code === code; })) dup = true;
+    });
+    if (dup) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Code ' + escapeHtml(code) + ' is already in use.</div>';
+      return;
+    }
+    _wizCats[catIdx].items.push({ code: code, name: name, budgeted: Number(budget) || 0 });
+    _wizCats[catIdx].items.sort(function(a, b) { return parseInt(a.code) - parseInt(b.code); });
+    renderWizCategories();
+    // Re-open the adder for quick successive entry
+    setTimeout(function() { wizShowItemAdder(catIdx); }, 50);
+  }
+
+  function wizRemoveCat(catIdx) {
+    if (!confirm('Remove category "' + _wizCats[catIdx].name + '" and all its items?')) return;
+    _wizCats.splice(catIdx, 1);
+    renderWizCategories();
+  }
+
+  function wizRemoveItem(catIdx, itemIdx) {
+    _wizCats[catIdx].items.splice(itemIdx, 1);
+    renderWizCategories();
+  }
+
+  function renderWizCategories() {
+    var el = document.getElementById('wiz-categories');
+    if (!_wizCats.length) {
+      el.innerHTML =
+        '<div style="text-align:center; padding:16px; color:#5f6368; font-size:13px;">' +
+        'No categories yet. Click "+ Add Category" below.</div>';
+      return;
+    }
+    var html = '';
+    _wizCats.forEach(function(cat, ci) {
+      html += '<div class="wiz-cat-card">';
+      html += '<div class="budget-cat-header">';
+      html += '<span class="budget-cat-code">' + escapeHtml(cat.code) + '</span>';
+      html += '<span class="budget-cat-name">' + escapeHtml(cat.name) + '</span>';
+      html += '<button class="bud-edit-btn danger" onclick="wizRemoveCat(' + ci + ')">✕</button>';
+      html += '</div>';
+
+      cat.items.forEach(function(item, ii) {
+        html += '<div class="budget-item-row">';
+        html += '<span class="budget-item-code">' + escapeHtml(item.code) + '</span>';
+        html += '<span class="budget-item-name">' + escapeHtml(item.name) + '</span>';
+        html += '<span class="budget-item-amt">' + (item.budgeted ? formatMoney(item.budgeted) : '—') + '</span>';
+        html += '<button class="bud-edit-btn danger" onclick="wizRemoveItem(' + ci + ',' + ii + ')">✕</button>';
+        html += '</div>';
+      });
+
+      // Inline item adder (hidden by default)
+      html += '<div class="wiz-item-adder" id="wiz-item-adder-' + ci + '" ' +
+        'style="display:none; background:#fff; border:1px solid #c5d8f8; border-radius:6px; ' +
+        'padding:10px; margin-top:6px;">';
+      html += '<div style="display:flex; gap:6px; margin-bottom:6px;">';
+      html += '<input class="wiz-icode" type="text" maxlength="6" placeholder="Code" ' +
+        'style="width:70px; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">';
+      html += '<input class="wiz-iname" type="text" placeholder="Name" ' +
+        'style="flex:1; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">';
+      html += '<input class="wiz-ibudget" type="number" step="0.01" placeholder="$0" ' +
+        'style="width:72px; padding:7px; border:1px solid #c4c7c5; border-radius:4px; font-size:13px;">';
+      html += '</div>';
+      html += '<div style="display:flex; gap:6px;">';
+      html += '<button class="primary" style="flex:1; margin:0; padding:8px; font-size:13px;" ' +
+        'onclick="wizConfirmItem(' + ci + ')">Add</button>';
+      html += '<button class="secondary" style="flex:1; margin:0; padding:8px; font-size:13px;" ' +
+        'onclick="this.closest(\'.wiz-item-adder\').style.display=\'none\'">Cancel</button>';
+      html += '</div></div>';
+
+      html += '<button class="add-item-btn" onclick="wizShowItemAdder(' + ci + ')">+ Add Line Item</button>';
+      html += '</div>';
+    });
+    el.innerHTML = html;
+  }
+
+  function wizSave() {
+    document.getElementById('wiz-err').innerHTML = '';
+    if (!_wizCats.length) {
+      document.getElementById('wiz-err').innerHTML =
+        '<div class="err-banner">Add at least one category before saving.</div>';
+      return;
+    }
+    document.getElementById('wiz-save-btn').disabled = true;
+    document.getElementById('wiz-ok').innerHTML =
+      '<div style="padding:8px; color:#5f6368; font-style:italic;">Creating budget…</div>';
+
+    // If system tabs haven't been set up, do that first (silently)
+    google.script.run
+      .withSuccessHandler(function(setupStatus) {
+        if (setupStatus && setupStatus.setupNeeded) {
+          // Run setup first, then save budget
+          google.script.run
+            .withSuccessHandler(function() { _wizSaveBudget(); })
+            .withFailureHandler(function(e) { _wizSaveError(e); })
+            .consoleFirstTimeSetup();
+        } else {
+          _wizSaveBudget();
+        }
+      })
+      .withFailureHandler(function() { _wizSaveBudget(); }) // if check fails, just try
+      .consoleCheckSetupNeeded();
+  }
+
+  function _wizSaveBudget() {
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('wiz-save-btn').disabled = false;
+        document.getElementById('wiz-ok').innerHTML =
+          '<div class="ok-banner">✓ Budget created! Opening editor…</div>';
+        _budgetYear = String(_wizYear);
+        setTimeout(function() { goto('budget'); }, 1400);
+      })
+      .withFailureHandler(function(e) { _wizSaveError(e); })
+      .consoleBudgetSetupNew({ year: _wizYear, categories: _wizCats });
+  }
+
+  function _wizSaveError(e) {
+    document.getElementById('wiz-ok').innerHTML = '';
+    document.getElementById('wiz-err').innerHTML =
+      '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+    document.getElementById('wiz-save-btn').disabled = false;
+  }
+
+
+  checkSetupOnLoad();
+  refreshStatus();
+
+  // Silently sync all categorized transactions to the budget year tab on load.
+  // This ensures the budget reflects reality even if a prior recalc was skipped
+  // (e.g. due to a go-live gate, a failed save, or transactions categorized
+  // before this fix was deployed). Runs once per console open, fire-and-forget.
+  google.script.run
+    .withSuccessHandler(function() { refreshStatus(); })
+    .withFailureHandler(function() { /* silent — budget sync is best-effort */ })
+    .consoleRecalculateAll();
+</script>
+</body>
+</html>
