@@ -8,7 +8,7 @@
     "start": "concurrently \"vite --config vite.renderer.config.js\" \"wait-on http://localhost:5175 && electron .\"",
     "copy-static": "node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist/'+f);console.log('copied',f)})\"",
     "dist": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --win",
-    "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac"
+    "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac --publish never"
   },
   "author": "Franklin Creek Baptist Church",
   "license": "UNLICENSED",
