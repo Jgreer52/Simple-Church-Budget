@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- viewport-fit=cover uses the full screen including notch areas -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self' capacitor: https:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://sheets.googleapis.com https://www.googleapis.com;">
+  <title>Simple Church Budget</title>
+  <link rel="stylesheet" href="./app.css">
+  <style>
+    /* Safe area padding for notch / home bar */
+    body {
+      padding-top:    env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left:   env(safe-area-inset-left);
+      padding-right:  env(safe-area-inset-right);
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <!-- android-init.js must run before app.js so window.__androidApiReady exists -->
+  <script type="module" src="./android-init.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

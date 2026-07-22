@@ -1,6 +1,7 @@
 node_modules/
 dist/
 dist-electron/
+dist-android/
 release/
 *.db
 *.db-journal

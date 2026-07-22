@@ -10,6 +10,7 @@ let _cleanupMenuAction = null  // tracks native menu action listener across rend
 // ── Bootstrap ────────────────────────────────────────────────
 
 async function boot() {
+  if (window.__androidApiReady) await window.__androidApiReady
   if (!window.api) {
     appEl.innerHTML = `<div style="padding:40px; color:#c5221f; font-family:system-ui;">
       <h2>Startup Error</h2>

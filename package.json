@@ -8,16 +8,25 @@
     "start": "concurrently \"vite --config vite.renderer.config.js\" \"wait-on http://localhost:5175 && electron .\"",
     "copy-static": "node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist/'+f);console.log('copied',f)})\"",
     "dist": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --win",
-    "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac --publish never"
+    "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac --publish never",
+    "build:android": "vite build --config vite.android.config.js && node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist-android/'+f);console.log('copied',f)});fs.copyFileSync('node_modules/sql.js/dist/sql-wasm.wasm','dist-android/sql-wasm.wasm');console.log('copied sql-wasm.wasm');fs.copyFileSync('dist-android/android.html','dist-android/index.html');console.log('renamed android.html -> index.html')\"",
+    "android": "npm run build:android && npx cap sync android && npx cap open android",
+    "cap:sync": "npx cap sync android"
   },
   "author": "Franklin Creek Baptist Church",
   "license": "UNLICENSED",
   "dependencies": {
-    "sql.js": "^1.12.0",
+    "@capacitor/android": "^6.2.1",
+    "@capacitor/app": "^6.0.3",
+    "@capacitor/browser": "^6.0.6",
+    "@capacitor/core": "^6.2.1",
+    "@capacitor/preferences": "^6.0.4",
     "electron-store": "^8.1.0",
-    "google-auth-library": "^9.6.3"
+    "google-auth-library": "^9.6.3",
+    "sql.js": "^1.12.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^6.2.1",
     "concurrently": "^8.2.2",
     "electron": "^29.1.0",
     "electron-builder": "^24.13.3",
@@ -38,13 +47,29 @@
     ],
     "win": {
       "target": [
-        { "target": "nsis",     "arch": ["x64"] },
-        { "target": "portable", "arch": ["x64"] }
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
       ]
     },
     "mac": {
       "target": [
-        { "target": "dmg", "arch": ["x64", "arm64"] }
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
       ],
       "category": "public.app-category.finance"
     },

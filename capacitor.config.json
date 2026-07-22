@@ -1,0 +1,16 @@
+{
+  "appId": "com.franklincreek.simplebudget",
+  "appName": "Simple Church Budget",
+  "webDir": "dist-android",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "minWebViewVersion": 60
+  },
+  "plugins": {
+    "Browser": {
+      "presentationStyle": "popover"
+    }
+  }
+}

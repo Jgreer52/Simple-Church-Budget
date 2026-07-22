@@ -3,7 +3,10 @@
 // Used by both the main process and renderer.
 // ============================================================
 
-import { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } from './secrets.js';
+import {
+  GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET,
+  GOOGLE_ANDROID_CLIENT_ID,
+} from './secrets.js';
 
 export const GOOGLE_CLOUD = {
   PROJECT_ID: 'fcbc-budget-software',
@@ -16,6 +19,19 @@ export const GOOGLE_CLOUD = {
     'https://www.googleapis.com/auth/userinfo.email',
     'https://www.googleapis.com/auth/userinfo.profile',
   ]
+}
+
+// Android OAuth — "Android" type OAuth 2.0 client in Google Cloud Console.
+// Android clients have no client secret; they are identified by package name + SHA-1.
+// Google assigns the redirect URI scheme automatically: com.googleusercontent.apps.{id-prefix}
+function _androidRedirectUri(clientId) {
+  if (!clientId || clientId.startsWith('YOUR_')) return ''
+  const prefix = clientId.replace(/\.apps\.googleusercontent\.com$/, '')
+  return `com.googleusercontent.apps.${prefix}:/oauth2redirect`
+}
+export const ANDROID_OAUTH = {
+  CLIENT_ID:    GOOGLE_ANDROID_CLIENT_ID,
+  REDIRECT_URI: _androidRedirectUri(GOOGLE_ANDROID_CLIENT_ID),
 }
 
 // Keytar service name — where tokens are stored in the OS keychain
