@@ -525,6 +525,56 @@ function openAddExistingBudgetDialog(status) {
   })
 }
 
+// ── HTML fragment loader ──────────────────────────────────────
+//
+// Shared by loadConsoleHtml, loadSetupWizard, and openSplitDialog — all
+// three fetch a standalone HTML file (originally written to stand alone,
+// not to be embedded) and splice it into the running page: pull the
+// <style> blocks out so they can be injected as <style> tags, pull the
+// <script> blocks out so they can be run after the markup is in the DOM
+// (inline scripts inserted via innerHTML don't execute), and hand back
+// the markup and the script bodies for the caller to inject and run on
+// its own terms — each call site still owns its target container, its
+// error UI, and when exactly injectGoogleScriptShim() needs to run.
+
+async function fetchHtmlFragment(url) {
+  const response = await fetch(url)
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+  const html = await response.text()
+
+  const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
+    .map(m => `<style>${m[1]}</style>`).join('\n')
+
+  const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)
+  const bodyContent = bodyMatch ? bodyMatch[1] : html
+
+  const scripts = []
+  const bodyNoScripts = bodyContent.replace(/<script[^>]*>([\s\S]*)<\/script>/gi, (_, code) => {
+    scripts.push(code)
+    return ''
+  })
+
+  return { html: styles + bodyNoScripts, scripts }
+}
+
+// Runs each extracted <script> block by appending it to document.body,
+// which is what makes it actually execute (setting .innerHTML on markup
+// containing a <script> tag does not run it). onError is called per
+// failing block instead of throwing, so one bad block doesn't stop the
+// rest from running.
+function runFragmentScripts(scripts, onError) {
+  for (const code of scripts) {
+    try {
+      const script = document.createElement('script')
+      script.textContent = code
+      document.body.appendChild(script)
+    } catch (e) {
+      if (onError) onError(e)
+      else console.warn('Script block error:', e)
+    }
+  }
+}
+
 // ── google.script.run shim ────────────────────────────────────
 //
 // Console.html uses three calling patterns:
@@ -687,33 +737,9 @@ async function openSplitDialog(sheetRow, onSuccess, onFailure) {
   overlay.addEventListener('click', e => { if (e.target === overlay) closeSplitDialog() })
 
   try {
-    const response = await fetch('./SplitDialog.html')
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const html = await response.text()
-
-    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
-      .map(m => `<style>${m[1]}</style>`).join('\n')
-
-    const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)
-    const bodyContent = bodyMatch ? bodyMatch[1] : html
-
-    const scripts = []
-    const bodyNoScripts = bodyContent.replace(/<script[^>]*>([\s\S]*)<\/script>/gi, (_, code) => {
-      scripts.push(code)
-      return ''
-    })
-
-    panel.innerHTML = styles + bodyNoScripts
-
-    for (const code of scripts) {
-      try {
-        const script = document.createElement('script')
-        script.textContent = code
-        document.body.appendChild(script)
-      } catch (e) {
-        console.warn('SplitDialog script error:', e)
-      }
-    }
+    const { html, scripts } = await fetchHtmlFragment('./SplitDialog.html')
+    panel.innerHTML = html
+    runFragmentScripts(scripts, (e) => console.warn('SplitDialog script error:', e))
   } catch (err) {
     panel.innerHTML = `
       <div style="padding:24px; font-family:system-ui;">
@@ -892,29 +918,9 @@ async function loadSetupWizard() {
   }
   container.innerHTML = '<div style="padding:24px; color:#5f6368; font-family:system-ui;">Loading setup wizard…</div>'
   try {
-    const response = await fetch('./setup-wizard.html')
-    if (!response.ok) throw new Error(`HTTP ${response.status}`)
-    const html = await response.text()
-
-    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
-      .map(m => '<style>' + m[1] + '</style>').join('\n')
-    const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)
-    const bodyContent = bodyMatch ? bodyMatch[1] : html
-
-    const scripts = []
-    const bodyNoScripts = bodyContent.replace(/<script[^>]*>([\s\S]*)<\/script>/gi, (_, code) => {
-      scripts.push(code); return ''
-    })
-
-    container.innerHTML = styles + bodyNoScripts
-
-    for (const code of scripts) {
-      try {
-        const script = document.createElement('script')
-        script.textContent = code
-        document.body.appendChild(script)
-      } catch (e) { console.warn('Wizard script error:', e) }
-    }
+    const { html, scripts } = await fetchHtmlFragment('./setup-wizard.html')
+    container.innerHTML = html
+    runFragmentScripts(scripts, (e) => console.warn('Wizard script error:', e))
 
     window.onWizardComplete = () => {
       container.innerHTML = '<div class="console-loading">Loading console…</div>'
@@ -943,29 +949,11 @@ async function loadConsoleHtml() {
   container.innerHTML = '<div style="padding:24px; color:#5f6368; font-family:system-ui;">Loading console…</div>'
 
   try {
-    const response = await fetch('./Console.html')
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
-    const html = await response.text()
-
-    console.log('Console.html fetched, length:', html.length)
-
-    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)]
-      .map(m => `<style>${m[1]}</style>`).join('\n')
-
-    const bodyMatch = html.match(/<body[^>]*>([\s\S]*)<\/body>/i)
-    const bodyContent = bodyMatch ? bodyMatch[1] : html
-
-    const scripts = []
-    const bodyNoScripts = bodyContent.replace(/<script[^>]*>([\s\S]*)<\/script>/gi, (_, code) => {
-      scripts.push(code)
-      return ''
-    })
-
-    console.log('Console.html: extracted', scripts.length, 'script blocks, body length:', bodyNoScripts.length)
+    const { html, scripts } = await fetchHtmlFragment('./Console.html')
 
     // Inject HTML first so the DOM is ready before scripts run.
     // Console.html's script references DOM elements immediately on execution.
-    container.innerHTML = styles + bodyNoScripts
+    container.innerHTML = html
 
     // The shim must be in place before Console's scripts run, because
     // Console.html calls google.script.run at the bottom of its script block
@@ -973,27 +961,14 @@ async function loadConsoleHtml() {
     // idempotent so calling it again here is safe.
     injectGoogleScriptShim()
 
-    let scriptErrors = 0
-    for (const code of scripts) {
-      try {
-        const script = document.createElement('script')
-        script.textContent = code
-        document.body.appendChild(script)
-      } catch (e) {
-        scriptErrors++
-        console.error('Console.html script block error:', e)
-        container.insertAdjacentHTML('afterbegin',
-          `<div style="background:#fce8e6;border:1px solid #f4b8b3;border-radius:6px;
-            padding:10px 14px;margin:8px;color:#c5221f;font-size:13px;font-family:system-ui;">
-            <strong>Script error (check DevTools console):</strong> ${escapeHtml(String(e))}
-          </div>`)
-      }
-    }
-
-    if (scriptErrors === 0) {
-      console.log('Console.html loaded successfully')
-    }
-
+    runFragmentScripts(scripts, (e) => {
+      console.error('Console.html script block error:', e)
+      container.insertAdjacentHTML('afterbegin',
+        `<div style="background:#fce8e6;border:1px solid #f4b8b3;border-radius:6px;
+          padding:10px 14px;margin:8px;color:#c5221f;font-size:13px;font-family:system-ui;">
+          <strong>Script error (check DevTools console):</strong> ${escapeHtml(String(e))}
+        </div>`)
+    })
   } catch (err) {
     console.error('loadConsoleHtml failed:', err)
     container.innerHTML = `
