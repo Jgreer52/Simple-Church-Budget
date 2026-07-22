@@ -7,7 +7,7 @@
 // isOnline()        — lightweight connectivity check
 // ============================================================
 
-import { getDb, cacheTransactions, cacheFunds, cacheAccounts,
+import { getDb, cacheTransactions, cacheFunds, cacheAccounts, cacheFundAllocations,
          cacheRules, cacheReconciliation, setMeta, getMeta,
          getPendingChanges, deletePendingChange, markPendingChangeError } from './db.js'
 import * as sheets from './sheets.js'
@@ -58,6 +58,9 @@ export async function syncFromSheets(onProgress) {
   progress({ step: 'accounts', pct: 55 })
   await syncAccounts()
 
+  progress({ step: 'fundAllocations', pct: 60 })
+  await syncFundAllocations()
+
   progress({ step: 'rules', pct: 70 })
   await syncRules()
 
@@ -85,19 +88,22 @@ async function syncTransactions() {
     split_part:   Number(r[TXN.SPLIT_PART - 1]) || 0,
     source_file:  String(r[TXN.SOURCE_FILE - 1] || ''),
     imported_at:  String(r[TXN.IMPORTED_AT - 1] || ''),
+    account:      String(r[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING',
   }))
   cacheTransactions(mapped)
 }
 
 async function syncFunds() {
   const funds = await sheets.getFundList()
+  // starting_balance/account are legacy SQLite columns from the single-account
+  // era — real per-account data now lives in fund_allocations (syncFundAllocations).
   cacheFunds(funds.map((f, i) => ({
-    sheet_row:       i + 2,
-    code:            f.code,
-    name:            f.name,
-    type:            f.type,
-    starting_balance: f.startingBalance,
-    account:         f.account,
+    sheet_row:        i + 2,
+    code:             f.code,
+    name:             f.name,
+    type:             f.type,
+    starting_balance: 0,
+    account:          '',
   })))
 }
 
@@ -109,6 +115,15 @@ async function syncAccounts() {
     name:      a.name,
     type:      a.type,
     notes:     a.notes,
+  })))
+}
+
+async function syncFundAllocations() {
+  const allocations = await sheets.getAllFundAllocations()
+  cacheFundAllocations(allocations.map(a => ({
+    fund_code:        a.fundCode,
+    account_code:     a.accountCode,
+    starting_balance: a.startingBalance,
   })))
 }
 
@@ -182,6 +197,11 @@ async function dispatchSheetsFn(fnName, payload) {
       return sheets.deleteFund(payload.sheetRow)
     case 'saveAccount':
       return sheets.saveAccount(payload)
+    case 'consoleRecordTransfer':
+      // Queued via dispatchOffline's generic `db.enqueueChange(fn, { args })`,
+      // so payload here is { args: [...] } — the positional arguments
+      // consoleRecordTransfer was originally called with.
+      return sheets.consoleRecordTransfer(...payload.args)
     default:
       throw new Error(`Unknown queued function: ${fnName}`)
   }

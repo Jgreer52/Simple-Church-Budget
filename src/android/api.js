@@ -261,6 +261,8 @@ async function dispatchSheetsCall(fn, args) {
     getFundList:                      () => sheets.getFundList(),
     saveFund:                         () => sheets.saveFund(...args),
     deleteFund:                       () => sheets.deleteFund(...args),
+    consoleGetFundTypeAccountMatrix:  () => sheets.consoleGetFundTypeAccountMatrix(),
+    consoleRecordTransfer:            () => sheets.consoleRecordTransfer(...args),
     consoleListAccounts:              () => sheets.consoleListAccounts(),
     consoleSaveAccount:               () => sheets.consoleSaveAccount(...args),
     consoleDeleteAccount:             () => sheets.consoleDeleteAccount(...args),
@@ -322,6 +324,7 @@ async function dispatchOffline(fn, args) {
     'saveAccount', 'consoleSaveAccount', 'consoleDeleteAccount',
     'consoleBudgetSetupNew', 'consoleBudgetAddCategory', 'consoleBudgetAddLineItem',
     'consoleBudgetUpdateItem', 'consoleBudgetDeleteItem',
+    'consoleRecordTransfer',
   ]
   if (writes.includes(fn)) {
     db.enqueueChange(fn, { args })

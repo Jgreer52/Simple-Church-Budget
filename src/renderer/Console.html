@@ -293,6 +293,9 @@
     <button class="tile" onclick="goto('reconcile')">
       <span class="icon">🏦</span><span class="label">Reconcile Statement</span>
     </button>
+    <button class="tile" onclick="goto('transfer')">
+      <span class="icon">🔁</span><span class="label">Record Transfer</span>
+    </button>
     <button class="tile" onclick="goto('funds')">
       <span class="icon">💰</span><span class="label">Manage Funds</span>
     </button>
@@ -373,6 +376,10 @@
       <select id="atx-category"><option value="">Loading…</option></select>
     </div>
     <div class="field">
+      <label>Account</label>
+      <select id="atx-account"><option value="">Loading…</option></select>
+    </div>
+    <div class="field">
       <label>Check # <span style="color:#80868b;">(optional)</span></label>
       <input type="text" id="atx-check">
     </div>
@@ -446,6 +453,10 @@
     <select id="etx-category"><option value="">Loading…</option></select>
   </div>
   <div class="field">
+    <label>Account</label>
+    <select id="etx-account"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
     <label>Check #</label>
     <input type="text" id="etx-check">
   </div>
@@ -467,6 +478,10 @@
 
   <!-- Step 1: file picker -->
   <div id="imp-step-pick">
+    <div class="field">
+      <label>Account <span style="color:#80868b;">(which bank account is this statement for)</span></label>
+      <select id="imp-account"><option value="">Loading…</option></select>
+    </div>
     <div class="field">
       <label>CSV file</label>
       <input type="file" id="imp-file" accept=".csv,text/csv" style="padding:8px;">
@@ -587,11 +602,51 @@
   <div id="rc-list" class="fund-list"><div class="loading">Loading…</div></div>
 </div>
 
+<!-- ========== TRANSFER ========== -->
+<div class="screen hidden" id="screen-transfer">
+  <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
+  <h1>Record Transfer</h1>
+  <p style="color:#5f6368;">Move money between accounts. Recorded as two linked transactions and excluded from income/expense reports.</p>
+  <div id="xfer-err"></div>
+  <div id="xfer-ok"></div>
+
+  <div class="field">
+    <label>From Account</label>
+    <select id="xfer-from-account"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
+    <label>To Account</label>
+    <select id="xfer-to-account"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
+    <label>Fund</label>
+    <select id="xfer-fund"><option value="">Loading…</option></select>
+  </div>
+  <div class="field">
+    <label>Reclassify to a different fund <span style="color:#80868b;">(optional)</span></label>
+    <select id="xfer-to-fund"><option value="">— same fund —</option></select>
+  </div>
+  <div class="field">
+    <label>Amount ($)</label>
+    <input type="number" step="0.01" min="0" id="xfer-amount" placeholder="0.00">
+  </div>
+  <div class="field">
+    <label>Date</label>
+    <input type="date" id="xfer-date">
+  </div>
+  <div class="field">
+    <label>Memo <span style="color:#80868b;">(optional)</span></label>
+    <input type="text" id="xfer-memo" placeholder="e.g. Moving reserve to savings">
+  </div>
+  <button class="primary" id="xfer-save" onclick="saveTransfer()">Record Transfer</button>
+</div>
+
 <!-- ========== MANAGE FUNDS ========== -->
 <div class="screen hidden" id="screen-funds">
   <div class="topbar"><button class="back-btn" onclick="goto('home')">← Home</button></div>
   <h1>Manage Funds</h1>
   <p style="color:#5f6368;">Current balances. Tap a fund to edit.</p>
+  <div id="fund-overview" style="margin-bottom:16px;"></div>
   <div id="funds-err"></div>
   <div id="funds-list" class="fund-list"><div class="loading">Loading…</div></div>
   <button class="add-fund-btn" onclick="openFundEditor(null)">+ Add Fund</button>
@@ -613,17 +668,15 @@
   <div class="field">
     <label>Type</label>
     <select id="fe-type">
-      <option value="Designated">Reserve (Designated Fund)</option>
-      <option value="General">General (Operating Fund)</option>
+      <option value="Unrestricted">Unrestricted (General Operating)</option>
+      <option value="Designated">Designated (Board-designated)</option>
+      <option value="Restricted">Restricted (Donor-restricted)</option>
     </select>
   </div>
   <div class="field">
-    <label>Starting Balance ($)</label>
-    <input type="number" step="0.01" id="fe-start" placeholder="0.00">
-  </div>
-  <div class="field">
-    <label>Account <span style="color:#80868b;">(which bank account holds this fund)</span></label>
-    <select id="fe-account"><option value="">Loading…</option></select>
+    <label>Account Allocations <span style="color:#80868b;">(starting balance per bank account holding this fund)</span></label>
+    <div id="fe-allocations"></div>
+    <button type="button" class="secondary" style="margin-top:4px;" onclick="addFundAllocationRow()">+ Add account</button>
   </div>
   <button class="primary" id="fe-save" onclick="saveFund()">Save Fund</button>
 </div>
@@ -957,6 +1010,7 @@
     if (name === 'accounts') loadAccounts();
     if (name === 'report') loadReportDropdowns();
     if (name === 'reconcile') loadReconciliations();
+    if (name === 'transfer') loadTransferForm();
     if (name === 'review') loadReviewQueue();
     if (name === 'import') resetImportScreen();
     if (name === 'settings') loadSettings();
@@ -1027,6 +1081,7 @@
       String(today.getMonth() + 1).padStart(2, '0') + '-' +
       String(today.getDate()).padStart(2, '0');
     document.getElementById('atx-date').value = iso;
+    populateAccountSelect('atx-account');
     if (addTxnCats) { renderAddTxnCategories(); return; }
     google.script.run
       .withSuccessHandler(function(c) { addTxnCats = c; renderAddTxnCategories(); })
@@ -1061,6 +1116,7 @@
       isDebit: document.querySelector('input[name=atx-type]:checked').value === 'debit',
       amount: document.getElementById('atx-amount').value,
       categoryCode: document.getElementById('atx-category').value,
+      accountCode: document.getElementById('atx-account').value,
       checkNum: document.getElementById('atx-check').value,
     };
     document.getElementById('atx-save').disabled = true;
@@ -1262,6 +1318,7 @@
       (isDebit ? 'debit' : 'credit') + ']').checked = true;
     document.getElementById('etx-amount').value = Math.abs(Number(t.amount)).toFixed(2);
     document.getElementById('etx-category').value = t.categoryCode;
+    populateAccountSelect('etx-account', t.accountCode);
     document.getElementById('etx-check').value = t.check;
     // Flag if this is part of a split (allocation > 1 OR a sibling with same txnId)
     var noteEl = document.getElementById('etx-split-note');
@@ -1289,6 +1346,7 @@
       isDebit: document.querySelector('input[name=etx-type]:checked').value === 'debit',
       amount: document.getElementById('etx-amount').value,
       categoryCode: document.getElementById('etx-category').value,
+      accountCode: document.getElementById('etx-account').value,
       checkNum: document.getElementById('etx-check').value,
     };
     document.getElementById('etx-save').disabled = true;
@@ -1351,6 +1409,56 @@
           '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
       })
       .consoleListFundsWithBalances();
+    loadFundOverview();
+  }
+
+  function loadFundOverview() {
+    document.getElementById('fund-overview').innerHTML = '<div class="loading">Loading…</div>';
+    google.script.run
+      .withSuccessHandler(renderFundOverview)
+      .withFailureHandler(function() {
+        // Non-critical panel — fail quietly, the funds list below still loads.
+        document.getElementById('fund-overview').innerHTML = '';
+      })
+      .consoleGetFundTypeAccountMatrix();
+  }
+
+  function renderFundOverview(m) {
+    if (!m || !m.types || !m.types.length || !m.accounts || !m.accounts.length) {
+      document.getElementById('fund-overview').innerHTML = '';
+      return;
+    }
+    var accounts = m.accounts;
+    var cell = function(v, bold) {
+      var color = v < 0 ? 'color:#c5221f;' : '';
+      return '<td style="text-align:right; padding:6px 8px; white-space:nowrap;' + color +
+        (bold ? 'font-weight:700;' : '') + '">' + escapeHtml(formatMoney(v)) + '</td>';
+    };
+    var html = '<div style="background:white; border:1px solid #dadce0; border-radius:8px; padding:12px 8px;">' +
+      '<div style="font-weight:600; font-size:13px; padding:0 8px 8px; color:#202124;">Fund Overview</div>' +
+      '<div style="overflow-x:auto;"><table style="width:100%; border-collapse:collapse; font-size:13px;">';
+    html += '<tr><th style="text-align:left; padding:6px 8px; color:#5f6368; font-weight:600;">Type</th>' +
+      accounts.map(function(a) {
+        return '<th style="text-align:right; padding:6px 8px; color:#5f6368; font-weight:600; white-space:nowrap;">' + escapeHtml(a) + '</th>';
+      }).join('') +
+      '<th style="text-align:right; padding:6px 8px; color:#5f6368; font-weight:600;">Total</th></tr>';
+    m.types.forEach(function(t) {
+      html += '<tr style="border-top:1px solid #e8eaed;">' +
+        '<td style="padding:6px 8px; font-weight:500;">' + escapeHtml(t.type) + '</td>' +
+        accounts.map(function(a) { return cell(t.byAccount[a] || 0, false); }).join('') +
+        cell(t.total, true) +
+        '</tr>';
+    });
+    html += '<tr style="border-top:2px solid #dadce0;">' +
+      '<td style="padding:6px 8px; font-weight:700;">Total</td>' +
+      accounts.map(function(a) {
+        var v = m.types.reduce(function(s, t) { return s + (t.byAccount[a] || 0); }, 0);
+        return cell(v, true);
+      }).join('') +
+      cell(m.grandTotal, true) +
+      '</tr>';
+    html += '</table></div></div>';
+    document.getElementById('fund-overview').innerHTML = html;
   }
   function renderFunds(funds) {
     fundsCache = funds || [];
@@ -1361,18 +1469,26 @@
     }
     document.getElementById('funds-list').innerHTML = fundsCache.map(function(f, i) {
       var balCls = f.balance < 0 ? ' neg' : '';
-      var acctText = f.account ? f.account : '(no account)';
+      var allocs = f.allocations || [];
+      var breakdown = allocs.length > 1 ? allocs.map(function(a) {
+        return '<div style="display:flex; justify-content:space-between; font-size:11px; color:#80868b;">' +
+          '<span>' + escapeHtml(a.account) + '</span><span>' + escapeHtml(formatMoney(a.balance)) + '</span></div>';
+      }).join('') : '';
+      var acctText = allocs.length === 1 ? allocs[0].account : (allocs.length + ' accounts');
       var meta = (f.type || '') + ' • ' + acctText;
-      return '<button class="fund-row" onclick="openFundEditor(' + i + ')">' +
-        '<div>' +
-          '<div class="name">' + escapeHtml(f.name) + '</div>' +
-          '<div class="meta">' + escapeHtml(meta) + '</div>' +
+      return '<button class="fund-row" onclick="openFundEditor(' + i + ')" style="flex-direction:column; align-items:stretch;">' +
+        '<div style="display:flex; justify-content:space-between; width:100%;">' +
+          '<div>' +
+            '<div class="name">' + escapeHtml(f.name) + '</div>' +
+            '<div class="meta">' + escapeHtml(meta) + '</div>' +
+          '</div>' +
+          '<div class="bal' + balCls + '">' + formatMoney(f.balance) + '</div>' +
         '</div>' +
-        '<div class="bal' + balCls + '">' + formatMoney(f.balance) + '</div>' +
+        breakdown +
       '</button>';
     }).join('');
   }
-  /* Cache of accounts to populate Fund Editor's account dropdown */
+  /* Cache of accounts to populate the fund editor's per-row account dropdowns */
   var accountsCache = null;
 
   function openFundEditor(idx) {
@@ -1383,34 +1499,26 @@
       document.getElementById('fe-code').value = f.code;
       document.getElementById('fe-code').readOnly = true;
       document.getElementById('fe-name').value = f.name;
-      document.getElementById('fe-type').value = f.type || 'Designated'; // blank = Reserve
-      document.getElementById('fe-start').value = Number(f.startingBalance).toFixed(2);
+      document.getElementById('fe-type').value = f.type || 'Designated';
     } else {
       document.getElementById('fund-edit-title').textContent = 'Add Fund';
       document.getElementById('fe-code').value = 'FUND-';
       document.getElementById('fe-code').readOnly = false;
       document.getElementById('fe-name').value = '';
       document.getElementById('fe-type').value = 'Designated';
-      document.getElementById('fe-start').value = '0.00';
     }
-    // Populate account dropdown (use cached list if we have one)
-    populateFundEditorAccountDropdown(f);
+    ensureAccountsLoaded(function() {
+      document.getElementById('fe-allocations').innerHTML = '';
+      var allocs = (f && f.allocations && f.allocations.length) ? f.allocations : [{ account: 'CHECKING', startingBalance: 0 }];
+      allocs.forEach(function(a) { addFundAllocationRow(a.account, a.startingBalance); });
+    });
     goto('fund-edit');
   }
 
-  function populateFundEditorAccountDropdown(fund) {
-    var sel = document.getElementById('fe-account');
-    function render() {
-      var selected = fund ? (fund.account || 'CHECKING') : 'CHECKING';
-      sel.innerHTML = (accountsCache || []).map(function(a) {
-        return '<option value="' + escapeAttr(a.code) +
-          (a.code === selected ? '" selected="selected"' : '"') + '>' +
-          escapeHtml(a.code + ' — ' + a.name) + '</option>';
-      }).join('');
-    }
-    if (accountsCache) { render(); return; }
+  function ensureAccountsLoaded(cb) {
+    if (accountsCache) { cb(); return; }
     google.script.run
-      .withSuccessHandler(function(list) { accountsCache = list || []; render(); })
+      .withSuccessHandler(function(list) { accountsCache = list || []; cb(); })
       .withFailureHandler(function(e) {
         document.getElementById('fund-edit-err').innerHTML =
           '<div class="err-banner">Couldn\'t load accounts: ' + escapeHtml(errMsg(e)) + '</div>';
@@ -1418,14 +1526,55 @@
       .consoleListAccounts();
   }
 
+  // Populates a plain single-select account dropdown (import screen, add/edit
+  // transaction forms). The fund editor's per-row dropdowns are built separately
+  // by addFundAllocationRow() since each row needs its own <select>.
+  function populateAccountSelect(selectId, selectedCode) {
+    var sel = document.getElementById(selectId);
+    var prior = selectedCode || sel.value || 'CHECKING';
+    ensureAccountsLoaded(function() {
+      sel.innerHTML = accountsCache.map(function(a) {
+        return '<option value="' + escapeAttr(a.code) + (a.code === prior ? '" selected="selected"' : '"') + '>' +
+          escapeHtml(a.code + ' — ' + a.name) + '</option>';
+      }).join('');
+    });
+  }
+
+  function addFundAllocationRow(selectedAccount, startingBalance) {
+    var container = document.getElementById('fe-allocations');
+    var row = document.createElement('div');
+    row.className = 'fe-alloc-row';
+    row.style.cssText = 'display:flex; gap:8px; align-items:center; margin-bottom:6px;';
+    var accountOptions = (accountsCache || []).map(function(a) {
+      return '<option value="' + escapeAttr(a.code) +
+        (a.code === (selectedAccount || 'CHECKING') ? '" selected="selected"' : '"') + '>' +
+        escapeHtml(a.code + ' — ' + a.name) + '</option>';
+    }).join('');
+    row.innerHTML =
+      '<select class="fe-alloc-account" style="flex:2; padding:8px;">' + accountOptions + '</select>' +
+      '<input type="number" step="0.01" class="fe-alloc-balance" style="flex:1; padding:8px;" placeholder="0.00" value="' +
+        Number(startingBalance || 0).toFixed(2) + '">' +
+      '<button type="button" onclick="this.parentElement.remove()" ' +
+        'style="background:none; border:0; color:#c5221f; cursor:pointer; font-size:18px; padding:4px 8px;">✕</button>';
+    container.appendChild(row);
+  }
+
   function saveFund() {
     document.getElementById('fund-edit-err').innerHTML = '';
+    var allocations = Array.prototype.map.call(
+      document.querySelectorAll('#fe-allocations .fe-alloc-row'),
+      function(row) {
+        return {
+          account: row.querySelector('.fe-alloc-account').value,
+          startingBalance: Number(row.querySelector('.fe-alloc-balance').value) || 0,
+        };
+      }
+    );
     var payload = {
       code: document.getElementById('fe-code').value.trim().toUpperCase(),
       name: document.getElementById('fe-name').value.trim(),
       type: document.getElementById('fe-type').value,
-      startingBalance: Number(document.getElementById('fe-start').value) || 0,
-      account: document.getElementById('fe-account').value,
+      allocations: allocations,
     };
     document.getElementById('fe-save').disabled = true;
     google.script.run
@@ -1996,6 +2145,77 @@
     if (t && (t.id === 'rc-bal')) updateReconciliationVariance();
   }, true);
 
+  /* TRANSFER */
+  function loadTransferForm() {
+    document.getElementById('xfer-err').innerHTML = '';
+    document.getElementById('xfer-ok').innerHTML = '';
+    var today = new Date();
+    document.getElementById('xfer-date').value = today.getFullYear() + '-' +
+      String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    populateAccountSelect('xfer-from-account');
+    populateAccountSelect('xfer-to-account');
+    if (addTxnCats) { renderTransferFundDropdowns(); return; }
+    google.script.run
+      .withSuccessHandler(function(c) { addTxnCats = c; renderTransferFundDropdowns(); })
+      .withFailureHandler(function(e) {
+        document.getElementById('xfer-err').innerHTML =
+          '<div class="err-banner">Couldn\'t load funds: ' + escapeHtml(errMsg(e)) + '</div>';
+      })
+      .consoleGetCategoryList();
+  }
+
+  function renderTransferFundDropdowns() {
+    var opts = (addTxnCats.funds || []).map(function(f) {
+      return '<option value="' + escapeAttr(f.code) + '">' + escapeHtml(f.name) + '</option>';
+    }).join('');
+    document.getElementById('xfer-fund').innerHTML = '<option value="">— pick one —</option>' + opts;
+    document.getElementById('xfer-to-fund').innerHTML = '<option value="">— same fund —</option>' + opts;
+  }
+
+  function saveTransfer() {
+    document.getElementById('xfer-err').innerHTML = '';
+    document.getElementById('xfer-ok').innerHTML = '';
+    var fromAccount = document.getElementById('xfer-from-account').value;
+    var toAccount   = document.getElementById('xfer-to-account').value;
+    var fundCode    = document.getElementById('xfer-fund').value;
+    var toFundCode  = document.getElementById('xfer-to-fund').value;
+    var amount      = Number(document.getElementById('xfer-amount').value);
+    var date        = document.getElementById('xfer-date').value;
+    var memo        = document.getElementById('xfer-memo').value.trim();
+
+    if (!fromAccount || !toAccount) {
+      document.getElementById('xfer-err').innerHTML =
+        '<div class="err-banner">Choose both a from and a to account.</div>';
+      return;
+    }
+    if (!fundCode) {
+      document.getElementById('xfer-err').innerHTML =
+        '<div class="err-banner">Choose a fund.</div>';
+      return;
+    }
+    if (!amount || amount <= 0) {
+      document.getElementById('xfer-err').innerHTML =
+        '<div class="err-banner">Enter an amount greater than zero.</div>';
+      return;
+    }
+
+    document.getElementById('xfer-save').disabled = true;
+    google.script.run
+      .withSuccessHandler(function() {
+        document.getElementById('xfer-save').disabled = false;
+        document.getElementById('xfer-ok').innerHTML = '<div class="ok-banner">Transfer recorded.</div>';
+        document.getElementById('xfer-amount').value = '';
+        document.getElementById('xfer-memo').value = '';
+        fundsCache = null; // fund balances changed
+      })
+      .withFailureHandler(function(e) {
+        document.getElementById('xfer-err').innerHTML =
+          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        document.getElementById('xfer-save').disabled = false;
+      })
+      .consoleRecordTransfer(fromAccount, toAccount, fundCode, toFundCode, amount, date, memo);
+  }
+
   /* REVIEW
    * Architecture: fetch the FULL queue once, then advance through it
    * client-side. Skip For Now pushes the current item's sheetRow into a
@@ -2472,10 +2692,20 @@
     _importCsvText = null;
     _importFilename = null;
     _importPeriodCount = 0;
+    populateImportAccountDropdown();
+  }
+
+  function populateImportAccountDropdown() {
+    populateAccountSelect('imp-account');
   }
 
   function startImport() {
     document.getElementById('imp-err').innerHTML = '';
+    if (!document.getElementById('imp-account').value) {
+      document.getElementById('imp-err').innerHTML =
+        '<div class="err-banner">Choose which account this statement is for.</div>';
+      return;
+    }
     var fileInput = document.getElementById('imp-file');
     if (!fileInput.files || !fileInput.files.length) {
       document.getElementById('imp-err').innerHTML =
@@ -2600,7 +2830,10 @@
           confirmBtn.textContent = 'Import selected period';
         }
       })
-      .consoleImportCsv(_importCsvText, _importFilename, {filterYM: filterYM});
+      .consoleImportCsv(_importCsvText, _importFilename, {
+        filterYM: filterYM,
+        accountCode: document.getElementById('imp-account').value,
+      });
   }
 
   function goBackToPeriodPicker() {

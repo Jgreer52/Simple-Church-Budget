@@ -100,7 +100,8 @@ function applyMigrations() {
       status        TEXT,
       split_part    INTEGER,
       source_file   TEXT,
-      imported_at   TEXT
+      imported_at   TEXT,
+      account       TEXT
     );
     CREATE INDEX IF NOT EXISTS idx_txn_status ON transactions(status);
     CREATE INDEX IF NOT EXISTS idx_txn_date   ON transactions(date);
@@ -118,6 +119,11 @@ function applyMigrations() {
       name      TEXT,
       type      TEXT,
       notes     TEXT
+    );
+    CREATE TABLE IF NOT EXISTS fund_allocations (
+      fund_code        TEXT,
+      account_code     TEXT,
+      starting_balance REAL
     );
     CREATE TABLE IF NOT EXISTS rules (
       rowid     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -142,6 +148,15 @@ function applyMigrations() {
       last_error   TEXT
     );
   `)
+
+  // "account" was added to an already-shipped transactions table — CREATE
+  // TABLE IF NOT EXISTS above is a no-op for existing installs, so add the
+  // column explicitly if it isn't there yet.
+  const txnCols = queryAll('PRAGMA table_info(transactions)').map(c => c.name)
+  if (!txnCols.includes('account')) {
+    db.run('ALTER TABLE transactions ADD COLUMN account TEXT')
+  }
+
   persistDatabase()
 }
 
@@ -169,18 +184,18 @@ export function cacheTransactions(rows) {
       db.run(`
         INSERT INTO transactions
           (sheet_row,txn_id,date,description,check_num,amount,
-           category,category_name,status,split_part,source_file,imported_at)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+           category,category_name,status,split_part,source_file,imported_at,account)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(sheet_row) DO UPDATE SET
           txn_id=excluded.txn_id, date=excluded.date,
           description=excluded.description, check_num=excluded.check_num,
           amount=excluded.amount, category=excluded.category,
           category_name=excluded.category_name, status=excluded.status,
           split_part=excluded.split_part, source_file=excluded.source_file,
-          imported_at=excluded.imported_at`,
+          imported_at=excluded.imported_at, account=excluded.account`,
         [r.sheet_row, r.txn_id, r.date, r.description, r.check_num,
          r.amount, r.category, r.category_name, r.status,
-         r.split_part, r.source_file, r.imported_at])
+         r.split_part, r.source_file, r.imported_at, r.account])
     }
     db.run('COMMIT')
   } catch (e) { db.run('ROLLBACK'); throw e }
@@ -248,6 +263,24 @@ export function cacheAccounts(accounts) {
 
 export function getCachedAccounts() {
   return queryAll('SELECT * FROM accounts ORDER BY code')
+}
+
+// ── Cache: Fund Allocations ────────────────────────────────────
+
+export function cacheFundAllocations(allocations) {
+  db.run('DELETE FROM fund_allocations')
+  db.run('BEGIN TRANSACTION')
+  try {
+    for (const a of allocations)
+      db.run('INSERT INTO fund_allocations(fund_code,account_code,starting_balance)VALUES(?,?,?)',
+        [a.fund_code, a.account_code, a.starting_balance])
+    db.run('COMMIT')
+  } catch (e) { db.run('ROLLBACK'); throw e }
+  persistDatabase()
+}
+
+export function getCachedFundAllocations() {
+  return queryAll('SELECT * FROM fund_allocations ORDER BY fund_code, account_code')
 }
 
 // ── Cache: Rules ──────────────────────────────────────────────
@@ -324,6 +357,7 @@ export function clearCache() {
   db.run('DELETE FROM transactions')
   db.run('DELETE FROM funds')
   db.run('DELETE FROM accounts')
+  db.run('DELETE FROM fund_allocations')
   db.run('DELETE FROM rules')
   db.run('DELETE FROM reconciliation')
   db.run('DELETE FROM pending_changes')

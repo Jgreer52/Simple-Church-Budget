@@ -73,6 +73,7 @@ export const IPC = {
 export const TAB = {
   TRANSACTIONS:  'Transactions',
   FUNDS:         'Funds',
+  FUND_ALLOCATIONS: 'Fund Allocations',
   RULES:         'Rules',
   ACCOUNTS:      'Accounts',
   BANK_CONFIG:   'Bank Config',
@@ -93,7 +94,8 @@ export const TXN = {
   SOURCE_FILE:  9,
   IMPORTED_AT:  10,
   TXN_ID:       11,
-  N:            11,
+  ACCOUNT:      12,
+  N:            12,
 }
 
 export const STATUS = {

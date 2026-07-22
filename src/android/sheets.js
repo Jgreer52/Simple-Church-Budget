@@ -152,7 +152,7 @@ function formatDateForClient(val) {
 
 
 export async function readAllTransactions() {
-  return readRange(`${TAB.TRANSACTIONS}!A2:K`).catch(() => [])
+  return readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => [])
 }
 
 export async function getReviewQueue() {
@@ -262,7 +262,7 @@ export async function getTransactionByRow(sheetRow) {
   }
 }
 
-export async function saveEditTransaction(sheetRow, { date, description, check, amount, type, category }) {
+export async function saveEditTransaction(sheetRow, { date, description, check, amount, type, category, account }) {
   const isCredit = type === 'credit'
   const finalAmount = isCredit ? -Math.abs(Number(amount)) : Math.abs(Number(amount))
   const categoryName = category ? await lookupCategoryName(category) : ''
@@ -270,6 +270,9 @@ export async function saveEditTransaction(sheetRow, { date, description, check, 
 
   const range = `${TAB.TRANSACTIONS}!A${sheetRow}:G${sheetRow}`
   await writeRange(range, [[date, description, check || '', finalAmount, category || '', categoryName, status]])
+  if (account) {
+    await writeRange(`${TAB.TRANSACTIONS}!L${sheetRow}`, [[account]])
+  }
   await recalcRowBudget(sheetRow)
   return { ok: true }
 }
@@ -290,7 +293,7 @@ export async function deleteTransaction(sheetRow) {
   return { ok: true }
 }
 
-export async function addTransaction({ date, description, check, amount, type, category }) {
+export async function addTransaction({ date, description, check, amount, type, category, account }) {
   const isCredit = type === 'credit'
   const finalAmount = isCredit ? -Math.abs(Number(amount)) : Math.abs(Number(amount))
   const categoryName = category ? await lookupCategoryName(category) : ''
@@ -301,7 +304,7 @@ export async function addTransaction({ date, description, check, amount, type, c
   await appendRows(TAB.TRANSACTIONS, [[
     date, description, check || '', finalAmount,
     category || '', categoryName, status,
-    '', 'Manual', now, txnId,
+    '', 'Manual', now, txnId, account || 'CHECKING',
   ]])
   return { ok: true }
 }
@@ -320,7 +323,7 @@ export async function getSplitTarget(sheetRow) {
 }
 
 export async function saveSplit(sheetRow, allocations) {
-  const original = (await readRange(`${TAB.TRANSACTIONS}!A${sheetRow}:K${sheetRow}`))[0] || []
+  const original = (await readRange(`${TAB.TRANSACTIONS}!A${sheetRow}:L${sheetRow}`))[0] || []
   const originalAmount = Number(original[TXN.AMOUNT - 1]) || 0
   const sign = originalAmount < 0 ? -1 : 1
 
@@ -340,15 +343,16 @@ export async function saveSplit(sheetRow, allocations) {
   const sourceFile = original[TXN.SOURCE_FILE - 1]
   const importedAt = original[TXN.IMPORTED_AT - 1]
   const txnId      = original[TXN.TXN_ID - 1]
+  const account    = original[TXN.ACCOUNT - 1] || 'CHECKING'
 
   const sheetId = await getSheetId(TAB.TRANSACTIONS)
 
   // Write first allocation into existing row
   const first = normalized[0]
   const firstName = await lookupCategoryName(first.code)
-  await writeRange(`${TAB.TRANSACTIONS}!A${sheetRow}:K${sheetRow}`, [[
+  await writeRange(`${TAB.TRANSACTIONS}!A${sheetRow}:L${sheetRow}`, [[
     date, desc, check, first.amount, first.code, firstName,
-    STATUS.CATEGORIZED, 1, sourceFile, importedAt, txnId
+    STATUS.CATEGORIZED, 1, sourceFile, importedAt, txnId, account
   ]])
 
   // Insert additional rows below if more than one allocation
@@ -358,7 +362,7 @@ export async function saveSplit(sheetRow, allocations) {
       const a = normalized[i]
       const name = await lookupCategoryName(a.code)
       extraRows.push([date, desc, check, a.amount, a.code, name,
-        STATUS.CATEGORIZED, i + 1, sourceFile, importedAt, txnId])
+        STATUS.CATEGORIZED, i + 1, sourceFile, importedAt, txnId, account])
     }
     // Insert rows after sheetRow
     await apiBatchUpdate([{
@@ -368,7 +372,7 @@ export async function saveSplit(sheetRow, allocations) {
       }
     }])
     await writeRange(
-      `${TAB.TRANSACTIONS}!A${sheetRow + 1}:K${sheetRow + extraRows.length}`,
+      `${TAB.TRANSACTIONS}!A${sheetRow + 1}:L${sheetRow + extraRows.length}`,
       extraRows
     )
   }
@@ -379,7 +383,7 @@ export async function saveSplit(sheetRow, allocations) {
 // ── IMPORT ────────────────────────────────────────────────────
 
 export async function importTransactions(rows) {
-  // rows: array of [date, description, check, amount, category, categoryName, status, splitPart, sourceFile, importedAt, txnId]
+  // rows: array of [date, description, check, amount, category, categoryName, status, splitPart, sourceFile, importedAt, txnId, account]
   if (!rows.length) return { imported: 0, skipped: 0 }
 
   // Load existing txnIds to skip duplicates
@@ -469,26 +473,30 @@ export async function getRules() {
 }
 
 // ── FUNDS ─────────────────────────────────────────────────────
+//
+// Columns D (Starting Balance) and E (Account) are legacy — a fund used to
+// live in exactly one account. They're left in place in the sheet (never
+// deleted) but are no longer read or written here; per-(fund,account)
+// balances now live in the Fund Allocations tab. See getAllFundAllocations /
+// replaceFundAllocations below and consoleMigrateFundAllocations, which
+// seeds Fund Allocations from columns D/E once.
 
 export async function getFundList() {
-  const rows = await readRange(`${TAB.FUNDS}!A2:E`).catch(() => [])
+  const rows = await readRange(`${TAB.FUNDS}!A2:C`).catch(() => [])
   return rows
     .filter(r => r[0])
     .map(r => ({
-      code:            String(r[0] || ''),
-      name:            String(r[1] || ''),
-      type:            String(r[2] || ''),
-      startingBalance: Number(r[3]) || 0,
-      account:         String(r[4] || ''),
+      code: String(r[0] || ''),
+      name: String(r[1] || ''),
+      type: String(r[2] || ''),
     }))
 }
 
-export async function saveFund({ code, name, type, startingBalance, account, editRow }) {
+export async function saveFund({ code, name, type, editRow }) {
   if (editRow) {
-    await writeRange(`${TAB.FUNDS}!A${editRow}:E${editRow}`,
-      [[code, name, type, startingBalance || 0, account || '']])
+    await writeRange(`${TAB.FUNDS}!A${editRow}:C${editRow}`, [[code, name, type]])
   } else {
-    await appendRows(TAB.FUNDS, [[code, name, type, startingBalance || 0, account || '']])
+    await appendRows(TAB.FUNDS, [[code, name, type]])
   }
   return { ok: true }
 }
@@ -500,6 +508,98 @@ export async function deleteFund(sheetRow) {
       range: { sheetId, dimension: 'ROWS', startIndex: sheetRow - 1, endIndex: sheetRow }
     }
   }])
+  return { ok: true }
+}
+
+// ── FUND ALLOCATIONS ──────────────────────────────────────────
+// One row per (fund, account) that holds money: Fund Code | Account Code | Starting Balance.
+
+// Writing the header row is required, not cosmetic: every reader here starts
+// at A2, and appendRows() below picks its insertion point by scanning for the
+// first empty row — on a brand-new, header-less tab that's row 1, which would
+// silently swallow the first appended fund as if it were a header.
+async function ensureFundAllocationsSheet() {
+  await ensureSheet(TAB.FUND_ALLOCATIONS)
+  await writeRange(`${TAB.FUND_ALLOCATIONS}!A1:C1`, [['Fund Code', 'Account Code', 'Starting Balance']])
+}
+
+export async function getAllFundAllocations() {
+  const rows = await readRange(`${TAB.FUND_ALLOCATIONS}!A2:C`).catch(() => [])
+  return rows
+    .filter(r => r[0])
+    .map(r => ({
+      fundCode:        String(r[0] || ''),
+      accountCode:     String(r[1] || '').trim() || 'CHECKING',
+      startingBalance: Number(r[2]) || 0,
+    }))
+}
+
+// Replaces every allocation row for one fund in a single rewrite of the
+// whole tab. Simpler and safer than in-place row insert/delete bookkeeping
+// given the small number of funds/accounts involved.
+async function replaceFundAllocations(fundCode, allocations) {
+  const all  = await getAllFundAllocations()
+  const next = all
+    .filter(a => a.fundCode !== fundCode)
+    .map(a => [a.fundCode, a.accountCode, a.startingBalance])
+    .concat((allocations || []).map(a => [
+      fundCode,
+      String(a.account || 'CHECKING').trim() || 'CHECKING',
+      Number(a.startingBalance) || 0,
+    ]))
+
+  await ensureFundAllocationsSheet()
+  if (next.length) {
+    await writeRange(`${TAB.FUND_ALLOCATIONS}!A2:C${next.length + 1}`, next)
+  }
+  if (next.length < all.length) {
+    const clearCount = all.length - next.length
+    const startRow   = next.length + 2
+    const blanks      = Array.from({ length: clearCount }, () => ['', '', ''])
+    await writeRange(`${TAB.FUND_ALLOCATIONS}!A${startRow}:C${startRow + clearCount - 1}`, blanks)
+  }
+  return { ok: true }
+}
+
+// ── MIGRATION: single-account Funds -> Fund Allocations ───────
+//
+// Additive and idempotent — safe to call repeatedly (e.g. once per app
+// boot from both the desktop and Android clients against the same Sheet).
+export async function consoleMigrateFundAllocations() {
+  await ensureFundAllocationsSheet()
+
+  const [fundsRows, existingAlloc] = await Promise.all([
+    readRange(`${TAB.FUNDS}!A2:E`).catch(() => []),
+    readRange(`${TAB.FUND_ALLOCATIONS}!A2:A`).catch(() => []),
+  ])
+  const alreadySeeded = new Set(existingAlloc.filter(r => r[0]).map(r => String(r[0])))
+
+  const seedRows    = []
+  const renameRows  = []
+  fundsRows.forEach((r, i) => {
+    if (!r[0]) return
+    const code            = String(r[0])
+    const startingBalance = Number(r[3]) || 0
+    const account          = String(r[4] || '').trim()
+    if (!alreadySeeded.has(code) && (startingBalance || account)) {
+      seedRows.push([code, account || 'CHECKING', startingBalance])
+    }
+    if (String(r[2] || '') === 'General') renameRows.push(i + 2)
+  })
+
+  if (seedRows.length) await appendRows(TAB.FUND_ALLOCATIONS, seedRows)
+  for (const row of renameRows) {
+    await writeRange(`${TAB.FUNDS}!C${row}`, [['Unrestricted']])
+  }
+
+  // Backfill any transaction with a blank Account cell to CHECKING — one
+  // batched column write rather than one write per row.
+  const txnRows = await readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => [])
+  if (txnRows.length) {
+    const accountCol = txnRows.map(row => [String(row[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING'])
+    await writeRange(`${TAB.TRANSACTIONS}!L2:L${txnRows.length + 1}`, accountCol)
+  }
+
   return { ok: true }
 }
 
@@ -560,6 +660,21 @@ export async function saveReconciliation({ yearMonth, date, balance, notes }) {
 
 // ── STATUS / SETUP CHECK ──────────────────────────────────────
 
+// Fires the Fund Allocations migration at most once per app session, and
+// only once a budget actually exists (nothing to migrate on a brand-new
+// spreadsheet). Runs in the background — never blocks the setup check, and
+// a failure just means it's retried on the next consoleCheckSetupNeeded()
+// call (the migration itself is idempotent, so retrying is safe).
+let _fundAllocationsMigrationStarted = false
+function kickOffFundAllocationsMigration() {
+  if (_fundAllocationsMigrationStarted) return
+  _fundAllocationsMigrationStarted = true
+  consoleMigrateFundAllocations().catch(err => {
+    console.error('Fund allocations migration failed:', err.message)
+    _fundAllocationsMigrationStarted = false // allow a retry on the next check
+  })
+}
+
 export async function consoleCheckSetupNeeded() {
   try {
     const data = await apiGet('')
@@ -571,6 +686,7 @@ export async function consoleCheckSetupNeeded() {
     // the Import screen). This prevents the setup banner from persisting
     // after the budget wizard completes.
     const setupNeeded = yearTabs.length === 0
+    if (!setupNeeded) kickOffFundAllocationsMigration()
     return { setupNeeded, hasYearTabs: yearTabs.length > 0, yearTabs }
   } catch {
     return { setupNeeded: true, hasYearTabs: false, yearTabs: [] }
@@ -713,6 +829,7 @@ export async function consoleAddTransaction(payload) {
     amount:      payload.amount,
     type:        isDebit ? 'debit' : 'credit',
     category:    payload.categoryCode,
+    account:     payload.accountCode || 'CHECKING',
   })
 }
 
@@ -754,7 +871,7 @@ export async function consoleFindTransactions(criteria) {
 }
 
 export async function consoleGetTransaction(sheetRow) {
-  const rows = await readRange(`${TAB.TRANSACTIONS}!A${sheetRow}:K${sheetRow}`)
+  const rows = await readRange(`${TAB.TRANSACTIONS}!A${sheetRow}:L${sheetRow}`)
   if (!rows.length) throw new Error('Row not found.')
   const row = rows[0]
   const amt = Number(row[TXN.AMOUNT - 1]) || 0
@@ -771,6 +888,7 @@ export async function consoleGetTransaction(sheetRow) {
     isDebit:      amt >= 0,
     allocation:   row[TXN.SPLIT_PART - 1] || 1,
     txnId:        String(row[TXN.TXN_ID - 1] || ''),
+    accountCode:  String(row[TXN.ACCOUNT - 1] || 'CHECKING'),
   }
 }
 
@@ -783,6 +901,7 @@ export async function consoleUpdateTransaction(sheetRow, payload) {
     amount:      payload.amount,
     type:        isDebit ? 'debit' : 'credit',
     category:    payload.categoryCode,
+    account:     payload.accountCode,
   })
 }
 
@@ -822,43 +941,149 @@ export async function consoleGetReviewQueue() {
 // ── Funds ─────────────────────────────────────────────────────
 
 export async function consoleListFundsWithBalances() {
-  const [fundsRows, txnRows] = await Promise.all([
-    readRange(`${TAB.FUNDS}!A2:E`).catch(() => []),
-    readRange(`${TAB.TRANSACTIONS}!A2:K`).catch(() => []),
+  const [fundsRows, allocations, txnRows] = await Promise.all([
+    readRange(`${TAB.FUNDS}!A2:C`).catch(() => []),
+    getAllFundAllocations(),
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
   ])
 
   const funds = fundsRows.filter(r => r[0]).map(r => ({
-    code:            String(r[0]),
-    name:            String(r[1] || ''),
-    type:            String(r[2] || ''),
-    startingBalance: Number(r[3]) || 0,
-    account:         String(r[4] || ''),
+    code: String(r[0]),
+    name: String(r[1] || ''),
+    type: String(r[2] || ''),
   }))
 
-  // Calculate activity per fund from categorized transactions
+  // Activity per (fund, account) from categorized transactions
   const activity = {}
   txnRows.forEach(row => {
     if (String(row[TXN.STATUS - 1]) !== 'Categorized') return
     const code = String(row[TXN.CATEGORY - 1] || '')
     if (!code.startsWith('FUND-')) return
-    activity[code] = (activity[code] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
+    const account = String(row[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING'
+    const key = code + ' ' + account
+    activity[key] = (activity[key] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
   })
 
-  return funds.map(f => ({
-    ...f,
-    balance: f.startingBalance - (activity[f.code] || 0),
-    inChecking: true,
-  }))
+  return funds.map(f => {
+    const byAccount = allocations
+      .filter(a => a.fundCode === f.code)
+      .map(a => {
+        const key = f.code + ' ' + a.accountCode
+        return {
+          account:         a.accountCode,
+          startingBalance: a.startingBalance,
+          balance:         a.startingBalance - (activity[key] || 0),
+        }
+      })
+    return {
+      ...f,
+      allocations: byAccount,
+      balance: byAccount.reduce((s, a) => s + a.balance, 0),
+    }
+  })
 }
 
 export async function consoleSaveFund(payload) {
-  return saveFund({
-    code:            payload.code,
-    name:            payload.name,
-    type:            payload.type || 'Designated',
-    startingBalance: payload.startingBalance || 0,
-    account:         payload.account,
+  // Look up the existing row by code so this overwrites in place rather
+  // than appending a duplicate fund (mirrors consoleSaveAccount below).
+  const existing = await readRange(`${TAB.FUNDS}!A2:A`).catch(() => [])
+  const idx = existing.findIndex(r => String(r[0] || '').toUpperCase() === String(payload.code).toUpperCase())
+  const editRow = idx >= 0 ? idx + 2 : null
+
+  const result = await saveFund({
+    code:    payload.code,
+    name:    payload.name,
+    type:    payload.type || 'Designated',
+    editRow,
   })
+
+  const allocations = (Array.isArray(payload.allocations) && payload.allocations.length)
+    ? payload.allocations
+    : [{ account: 'CHECKING', startingBalance: 0 }]
+  await replaceFundAllocations(payload.code, allocations)
+
+  return result
+}
+
+// Restricted/Designated/Unrestricted totals, each broken down by account —
+// generalizes the per-account grouping consoleGenerateReport already does
+// (see fundAccounts there) by adding the fund-type axis.
+export async function consoleGetFundTypeAccountMatrix() {
+  const [fundsRows, allocations, txnRows] = await Promise.all([
+    readRange(`${TAB.FUNDS}!A2:C`).catch(() => []),
+    getAllFundAllocations(),
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
+  ])
+
+  const fundTypes = {}
+  fundsRows.forEach(r => { if (r[0]) fundTypes[String(r[0])] = String(r[2] || '') || 'Designated' })
+
+  const activity = {}
+  txnRows.forEach(row => {
+    if (String(row[TXN.STATUS - 1]) !== 'Categorized') return
+    const code = String(row[TXN.CATEGORY - 1] || '')
+    if (!code.startsWith('FUND-')) return
+    const account = String(row[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING'
+    const key = code + ' ' + account
+    activity[key] = (activity[key] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
+  })
+
+  const TYPE_ORDER = ['Restricted', 'Designated', 'Unrestricted']
+  const byType = {}
+  TYPE_ORDER.forEach(t => { byType[t] = { type: t, total: 0, byAccount: {} } })
+  const accountsSeen = new Set()
+
+  allocations.forEach(a => {
+    const type = fundTypes[a.fundCode] || 'Designated'
+    if (!byType[type]) byType[type] = { type, total: 0, byAccount: {} }
+    accountsSeen.add(a.accountCode)
+    const key = a.fundCode + ' ' + a.accountCode
+    const balance = a.startingBalance - (activity[key] || 0)
+    byType[type].total += balance
+    byType[type].byAccount[a.accountCode] = (byType[type].byAccount[a.accountCode] || 0) + balance
+  })
+
+  const accounts = [...accountsSeen].sort()
+  const extraTypes = Object.keys(byType).filter(t => !TYPE_ORDER.includes(t))
+  const types = TYPE_ORDER.concat(extraTypes).map(t => byType[t])
+  const grandTotal = types.reduce((s, t) => s + t.total, 0)
+
+  return { accounts, types, grandTotal }
+}
+
+// Two linked Transactions rows — reuses the existing category+account
+// balance math for free. category_name gets a "Transfer: " prefix so
+// consoleGenerateReport/consoleGenerateYtdReport can exclude these from
+// income/expense totals while they still count for fund/account balances.
+export async function consoleRecordTransfer(fromAccount, toAccount, fundCode, toFundCode, amount, date, memo) {
+  const amt = Math.abs(Number(amount)) || 0
+  if (!amt) throw new Error('Transfer amount must be greater than zero.')
+  if (!fromAccount || !toAccount) throw new Error('Choose both a from and a to account.')
+  if (!fundCode) throw new Error('Choose a fund.')
+  const destFund = toFundCode || fundCode
+  if (fromAccount === toAccount && fundCode === destFund) {
+    throw new Error('Choose a different account or fund to transfer to.')
+  }
+
+  const fromFundName = await lookupCategoryName(fundCode)
+  const toFundName   = await lookupCategoryName(destFund)
+  const dateStr = date || new Date().toLocaleDateString('en-US')
+  const now     = new Date().toLocaleDateString('en-US')
+  const base    = Date.now()
+  const note    = memo ? ` — ${memo}` : ''
+
+  // Balance math is `startingBalance - amount`, with the same sign convention
+  // as every other transaction: positive = debit/money-out (decreases the
+  // balance it's tagged with), negative = credit/money-in (increases it).
+  // So the row leaving fromAccount is positive and the row landing in
+  // toAccount is negative — same shape as an expense paired with income.
+  await appendRows(TAB.TRANSACTIONS, [
+    [dateStr, `Transfer to ${toAccount}${note}`, '', amt, fundCode, `Transfer: ${fromFundName}`,
+      STATUS.CATEGORIZED, 1, 'Transfer', now, `TRANSFER-${base}-OUT`, fromAccount],
+    [dateStr, `Transfer from ${fromAccount}${note}`, '', -amt, destFund, `Transfer: ${toFundName}`,
+      STATUS.CATEGORIZED, 1, 'Transfer', now, `TRANSFER-${base}-IN`, toAccount],
+  ])
+  return { ok: true }
 }
 
 // ── Accounts ──────────────────────────────────────────────────
@@ -947,6 +1172,9 @@ export async function consoleScanCsvForPeriods(csvText) {
 }
 
 export async function consoleImportCsv(csvText, filename, options) {
+  const accountCode = (options && options.accountCode) ? String(options.accountCode).trim() : ''
+  if (!accountCode) return { error: 'Choose which account this statement is for.' }
+
   // Parse CSV using the bank config column mapping
   const cfg = await getBankConfig()
   if (!cfg) return { error: 'Bank config not found. Complete setup first.' }
@@ -995,7 +1223,7 @@ export async function consoleImportCsv(csvText, filename, options) {
     const dateStr = d.toLocaleDateString('en-US')
     const now     = new Date().toLocaleDateString('en-US')
 
-    rows.push([dateStr, desc, check, amount, '', '', 'Needs Review', 1, filename, now, txnId])
+    rows.push([dateStr, desc, check, amount, '', '', 'Needs Review', 1, filename, now, txnId, accountCode])
   }
 
   if (!rows.length) return { imported: 0, skipped: 0, inferredYM: filterYM }
@@ -1059,9 +1287,9 @@ export async function validateSpreadsheetAccess(id) {
 // Write the Transactions header row on a freshly created spreadsheet.
 // Call this once after setActiveSpreadsheetId() has been set to the new ID.
 export async function initializeNewSpreadsheet() {
-  await writeRange(`${TAB.TRANSACTIONS}!A1:K1`, [[
+  await writeRange(`${TAB.TRANSACTIONS}!A1:L1`, [[
     'Date', 'Description', 'Check #', 'Amount', 'Category Code',
-    'Category Name', 'Status', 'Split Part', 'Source File', 'Imported At', 'Transaction ID',
+    'Category Name', 'Status', 'Split Part', 'Source File', 'Imported At', 'Transaction ID', 'Account',
   ]])
 }
 
@@ -1098,23 +1326,16 @@ export async function consoleGenerateReport(year, month) {
   const monthName = MONTH_NAMES[m - 1] || month
   const ym = `${year}-${String(m).padStart(2, '0')}`
 
-  const [txnRows, struct, fundsRows] = await Promise.all([
-    readRange(`${TAB.TRANSACTIONS}!A2:K`).catch(() => []),
+  const [txnRows, struct, fundsRows, allocations] = await Promise.all([
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
     consoleBudgetGetStructure(year).catch(() => ({ exists: false, categories: [] })),
-    readRange(`${TAB.FUNDS}!A2:E`).catch(() => []),
+    readRange(`${TAB.FUNDS}!A2:C`).catch(() => []),
+    getAllFundAllocations(),
   ])
 
-  // Fund name lookup (for income lines)
+  // Fund name lookup (for income lines and the reserve section)
   const fundNames = {}
   fundsRows.forEach(r => { if (r[0]) fundNames[String(r[0])] = String(r[1] || r[0]) })
-
-  // Full fund objects for the reserve section
-  const allFunds = fundsRows.filter(r => r[0]).map(r => ({
-    code:            String(r[0]),
-    name:            String(r[1] || r[0]),
-    startingBalance: Number(r[3]) || 0,
-    account:         String(r[4] || '').trim() || 'Unassigned',
-  }))
 
   // Filter to this month's categorized transactions (normalize date to ISO first)
   const monthTxns = txnRows.filter(r => {
@@ -1122,10 +1343,12 @@ export async function consoleGenerateReport(year, month) {
     return toIsoDate(String(r[TXN.DATE - 1] || '')).startsWith(ym)
   })
 
-  // Separate income (negative = credit) and expenses (positive = debit) by category
+  // Separate income (negative = credit) and expenses (positive = debit) by category.
+  // Transfers between accounts/funds are excluded — they're not real income or expense.
   const incomeByCat  = {}
   const expenseByCat = {}
   for (const r of monthTxns) {
+    if (String(r[TXN.CATEGORY_NAME - 1] || '').startsWith('Transfer: ')) continue
     const cat = String(r[TXN.CATEGORY - 1] || 'UNCATEGORIZED')
     const amt = Number(r[TXN.AMOUNT - 1]) || 0
     if (amt < 0) incomeByCat[cat]  = (incomeByCat[cat]  || 0) + Math.abs(amt)
@@ -1168,7 +1391,9 @@ export async function consoleGenerateReport(year, month) {
   const totalExpenses = categoryGroups.reduce((s, g) => s + g.subtotal, 0)
 
   // Fund balances as of the end of the report month, grouped by account.
-  // Activity = net of all categorized fund transactions through month-end.
+  // Activity = net of all categorized fund transactions through month-end,
+  // per (fund, account) — transfers are included here since they really do
+  // move money between accounts/funds, unlike in the income/expense totals above.
   const fundActivity = {}
   txnRows.forEach(row => {
     if (String(row[TXN.STATUS - 1]) !== 'Categorized') return
@@ -1176,15 +1401,18 @@ export async function consoleGenerateReport(year, month) {
     if (iso.slice(0, 7) > ym) return  // after report month
     const cat = String(row[TXN.CATEGORY - 1] || '')
     if (!cat.startsWith('FUND-')) return
-    fundActivity[cat] = (fundActivity[cat] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
+    const account = String(row[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING'
+    const key = cat + ' ' + account
+    fundActivity[key] = (fundActivity[key] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
   })
 
   const accountMap = {}
-  allFunds.forEach(f => {
-    if (!accountMap[f.account]) accountMap[f.account] = []
-    accountMap[f.account].push({
-      name:    f.name,
-      balance: f.startingBalance - (fundActivity[f.code] || 0),
+  allocations.forEach(a => {
+    const key = a.fundCode + ' ' + a.accountCode
+    if (!accountMap[a.accountCode]) accountMap[a.accountCode] = []
+    accountMap[a.accountCode].push({
+      name:    fundNames[a.fundCode] || a.fundCode,
+      balance: a.startingBalance - (fundActivity[key] || 0),
     })
   })
   const fundAccounts = Object.entries(accountMap).map(([account, funds]) => ({
@@ -1214,7 +1442,7 @@ export async function consoleGenerateYtdReport(year) {
 
   const [struct, txnRows] = await Promise.all([
     consoleBudgetGetStructure(year),
-    readRange(`${TAB.TRANSACTIONS}!A2:K`).catch(() => []),
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
   ])
 
   if (!struct.exists) return { ok: true, noBudget: true, year, throughMonthName }
@@ -1223,6 +1451,7 @@ export async function consoleGenerateYtdReport(year) {
   const actuals = {}
   txnRows.forEach(row => {
     if (String(row[TXN.STATUS - 1]) !== 'Categorized') return
+    if (String(row[TXN.CATEGORY_NAME - 1] || '').startsWith('Transfer: ')) return
     const iso = toIsoDate(String(row[TXN.DATE - 1] || ''))
     if (!iso.startsWith(String(year))) return
     if (parseInt(iso.slice(5, 7)) > throughMonth) return
@@ -1503,23 +1732,22 @@ export async function consoleCalculatedCheckingBalance(ym) {
   const [y, m] = ym.split('-').map(Number)
   const eomDate = new Date(y, m, 0)  // last day of month
 
-  const [fundsRows, txnRows] = await Promise.all([
-    readRange(`${TAB.FUNDS}!A2:E`).catch(() => []),
-    readRange(`${TAB.TRANSACTIONS}!A2:K`).catch(() => []),
+  const [allocations, txnRows] = await Promise.all([
+    getAllFundAllocations(),
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
   ])
 
-  // Sum starting balances of all funds linked to CHECKING account
+  // Sum starting balances of all fund allocations linked to the CHECKING account
   let startingBalance = 0
-  fundsRows.filter(r => r[0]).forEach(r => {
-    if (String(r[4] || '').toUpperCase() === 'CHECKING') {
-      startingBalance += Number(r[3]) || 0
-    }
+  allocations.forEach(a => {
+    if (a.accountCode.toUpperCase() === 'CHECKING') startingBalance += a.startingBalance
   })
 
-  // Sum all categorized transaction amounts up through end of month
+  // Sum categorized transaction amounts on the CHECKING account up through end of month
   let activitySum = 0
   txnRows.forEach(r => {
     if (String(r[TXN.STATUS - 1]) !== 'Categorized') return
+    if ((String(r[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING').toUpperCase() !== 'CHECKING') return
     const d = new Date(String(r[TXN.DATE - 1]))
     if (isNaN(d.getTime()) || d > eomDate) return
     activitySum += Number(r[TXN.AMOUNT - 1]) || 0
