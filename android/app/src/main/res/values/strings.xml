@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Anvil Gate</string>
-    <string name="title_activity_main">Anvil Gate</string>
+    <string name="app_name">Simple Church Budget</string>
+    <string name="title_activity_main">Simple Church Budget</string>
     <string name="package_name">com.franklincreek.simplebudget</string>
     <string name="custom_url_scheme">com.franklincreek.simplebudget</string>
 </resources>

@@ -17,7 +17,7 @@ let SQL = null
 
 export async function openDatabase() {
   const initSqlJs = (await import('sql.js')).default
-  SQL = await initSqlJs({ locateFile: file => `/${file}` })
+  SQL = await initSqlJs({ locateFile: file => file })
 
   const saved = await loadFromIndexedDB()
   if (saved) {

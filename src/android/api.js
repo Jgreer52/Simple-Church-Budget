@@ -88,7 +88,7 @@ export async function initialize() {
 
     sheets: async (fn, ...args) => {
       if (fn === 'getConsoleStatus') {
-        try { return { ok: true, data: await dispatchOffline(fn, args) } }
+        try { return await dispatchOffline(fn, args) }
         catch { /* fall through to online path */ }
       }
 

@@ -9,7 +9,7 @@
     "copy-static": "node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist/'+f);console.log('copied',f)})\"",
     "dist": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --win",
     "dist:mac": "vite build --config vite.renderer.config.js && npm run copy-static && electron-builder --mac --publish never",
-    "build:android": "vite build --config vite.android.config.js && node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist-android/'+f);console.log('copied',f)});fs.copyFileSync('node_modules/sql.js/dist/sql-wasm.wasm','dist-android/sql-wasm.wasm');console.log('copied sql-wasm.wasm');fs.copyFileSync('dist-android/android.html','dist-android/index.html');console.log('renamed android.html -> index.html')\"",
+    "build:android": "vite build --config vite.android.config.js && node -e \"const fs=require('fs');['Console.html','SplitDialog.html','setup-wizard.html'].forEach(f=>{fs.copyFileSync('src/renderer/'+f,'dist-android/'+f);console.log('copied',f)});fs.copyFileSync('node_modules/sql.js/dist/sql-wasm-browser.wasm','dist-android/sql-wasm-browser.wasm');console.log('copied sql-wasm-browser.wasm');fs.copyFileSync('dist-android/android.html','dist-android/index.html');console.log('renamed android.html -> index.html')\"",
     "android": "npm run build:android && npx cap sync android && npx cap open android",
     "cap:sync": "npx cap sync android"
   },

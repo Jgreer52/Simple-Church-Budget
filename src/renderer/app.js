@@ -10,29 +10,34 @@ let _cleanupMenuAction = null  // tracks native menu action listener across rend
 // ── Bootstrap ────────────────────────────────────────────────
 
 async function boot() {
-  if (window.__androidApiReady) await window.__androidApiReady
-  if (!window.api) {
-    appEl.innerHTML = `<div style="padding:40px; color:#c5221f; font-family:system-ui;">
-      <h2>Startup Error</h2>
-      <p>The app bridge failed to load. Please restart the application.</p>
-      <pre style="font-size:12px; background:#f5f5f5; padding:12px; border-radius:6px;">
-window.api is undefined — preload script did not run.</pre>
-    </div>`
-    return
-  }
-
-  let status
   try {
-    status = await window.api.auth.status()
-  } catch (err) {
-    renderError('Could not check auth status: ' + err.message)
-    return
-  }
+    if (window.__androidApiReady) await window.__androidApiReady
+    if (!window.api) {
+      appEl.innerHTML = `<div style="padding:40px; color:#c5221f; font-family:system-ui;">
+        <h2>Startup Error</h2>
+        <p>The app bridge failed to load. Please restart the application.</p>
+        <pre style="font-size:12px; background:#f5f5f5; padding:12px; border-radius:6px;">
+window.api is undefined — bridge initialization failed.</pre>
+      </div>`
+      return
+    }
 
-  if (!status.authenticated) {
-    renderLoginScreen()
-  } else {
-    await routeToBudget(status)
+    let status
+    try {
+      status = await window.api.auth.status()
+    } catch (err) {
+      renderError('Could not check auth status: ' + err.message)
+      return
+    }
+
+    if (!status.authenticated) {
+      renderLoginScreen()
+    } else {
+      await routeToBudget(status)
+    }
+  } catch (err) {
+    renderError('Critical startup failure: ' + err.message)
+    console.error('Boot failure:', err)
   }
 }
 

@@ -28,11 +28,15 @@ export async function isOnline() {
   _onlineCacheTime = Date.now()
   _onlinePromise = (async () => {
     try {
-      const res = await fetch('https://www.googleapis.com/generate_204', {
+      // no-cors: generate_204 sends no Access-Control-Allow-Origin header, so a
+      // normal cors-mode fetch always throws from a WebView origin. We only need
+      // to know the request completed, not read the (opaque) response.
+      await fetch('https://www.googleapis.com/generate_204', {
         method: 'HEAD',
+        mode: 'no-cors',
         signal: AbortSignal.timeout(3000)
       })
-      return res.status === 204 || res.ok
+      return true
     } catch {
       return false
     }
