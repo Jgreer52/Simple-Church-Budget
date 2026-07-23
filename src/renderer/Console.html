@@ -816,7 +816,6 @@
 
   <h2>Maintenance</h2>
   <button class="secondary" onclick="settingsApplyColors()">Apply Color Coding</button>
-  <button class="secondary" onclick="settingsValidateRules()">Validate Rules</button>
   <button class="secondary" onclick="settingsRefreshReadme()">Refresh README Tab</button>
 
   <h2>Build</h2>
@@ -2337,7 +2336,6 @@
       return;
     }
     var amountStr = formatMoney(Math.abs(item.amount));
-    var merchant  = guessMerchant(item.description);
     var opts      = buildReviewCategoryOptions(true); // funds first for income
     var unskippedCount = incomeQueue.length - skippedCount;
     var positionLabel  = unskippedCount > 1
@@ -2361,14 +2359,6 @@
       '<div class="field">' +
         '<label>Fund / Category</label>' +
         '<select id="rv-income-cat">' + opts + '</select>' +
-      '</div>' +
-      '<div style="display:flex; align-items:center; gap:8px; margin:12px 0;">' +
-        '<input type="checkbox" id="rv-income-save-rule" style="width:18px; height:18px;">' +
-        '<label for="rv-income-save-rule" style="margin:0; font-size:14px;">Save as a rule for future imports</label>' +
-      '</div>' +
-      '<div class="field">' +
-        '<label>Match pattern</label>' +
-        '<input type="text" id="rv-income-pattern" value="' + escapeAttr(merchant) + '">' +
       '</div>' +
       '<button class="primary" onclick="saveIncomeAndNext()">Save &amp; Next</button>' +
       '<button class="secondary" onclick="incomeSplit()">Split into multiple funds…</button>' +
@@ -2405,9 +2395,7 @@
 
   function saveIncomeAndNext() {
     if (!incomeCurrent) return;
-    var code     = document.getElementById('rv-income-cat').value;
-    var saveRule = document.getElementById('rv-income-save-rule').checked;
-    var pattern  = document.getElementById('rv-income-pattern').value.trim();
+    var code = document.getElementById('rv-income-cat').value;
     google.script.run
       .withSuccessHandler(function() {
         incomeIndex++;
@@ -2417,7 +2405,7 @@
         document.getElementById('rv-err').innerHTML =
           '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
       })
-      .saveReviewDecision(incomeCurrent.sheetRow, code, saveRule, pattern);
+      .saveReviewDecision(incomeCurrent.sheetRow, code);
   }
 
   function incomeSkipForNow() {
@@ -2490,7 +2478,6 @@
     var isIncome = Number(item.amount) < 0;
     var amountStr = formatMoney(Math.abs(item.amount));
     var displayAmount = isIncome ? '+' + amountStr : amountStr;
-    var merchant = guessMerchant(item.description);
     var opts = buildReviewCategoryOptions(isIncome);
     var totalCount = reviewQueue.length;
     var unskippedCount = totalCount - skippedCount;
@@ -2515,14 +2502,6 @@
       '<div class="field">' +
         '<label>Category</label>' +
         '<select id="rv-cat">' + opts + '</select>' +
-      '</div>' +
-      '<div style="display:flex; align-items:center; gap:8px; margin:12px 0;">' +
-        '<input type="checkbox" id="rv-save-rule" style="width:18px; height:18px;">' +
-        '<label for="rv-save-rule" style="margin:0; font-size:14px;">Save as a rule for future imports</label>' +
-      '</div>' +
-      '<div class="field">' +
-        '<label>Match pattern</label>' +
-        '<input type="text" id="rv-pattern" value="' + escapeAttr(merchant) + '">' +
       '</div>' +
       '<button class="primary" onclick="saveReviewAndNext()">Save &amp; Next</button>' +
       '<button class="secondary" onclick="reviewSplit()">Split into multiple categories…</button>' +
@@ -2580,8 +2559,6 @@
   function saveReviewAndNext() {
     if (!reviewCurrent) return;
     var code = document.getElementById('rv-cat').value;
-    var saveRule = document.getElementById('rv-save-rule').checked;
-    var pattern = document.getElementById('rv-pattern').value.trim();
     google.script.run
       .withSuccessHandler(function() {
         reviewIndex++;
@@ -2591,7 +2568,7 @@
         document.getElementById('rv-err').innerHTML =
           '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
       })
-      .saveReviewDecision(reviewCurrent.sheetRow, code, saveRule, pattern);
+      .saveReviewDecision(reviewCurrent.sheetRow, code);
   }
 
   function reviewSkipForNow() {
@@ -2665,13 +2642,6 @@
         statusEl.textContent = 'Split dialog error: ' + errMsg(e);
       })
       .showSplitDialog(editingRow);
-  }
-
-  function guessMerchant(desc) {
-    if (!desc) return '';
-    var s = String(desc).replace(/^(POS PURCHASE|ACH (DEBIT|CREDIT)|DEBIT|CREDIT|CHECK CARD|EFT)\s+/i, '');
-    var words = s.split(/\s+/).slice(0, 2);
-    return words.join(' ').replace(/[^A-Za-z0-9 &]/g, '').trim();
   }
 
   /* IMPORT */
@@ -3000,19 +2970,6 @@
       })
       .withFailureHandler(handleSettingsErr)
       .consoleApplyColorCoding();
-  }
-
-  function settingsValidateRules() {
-    showSettingsBusy();
-    google.script.run
-      .withSuccessHandler(function(r) {
-        var msg = r.invalid === 0
-          ? 'All ' + r.total + ' rules are valid.'
-          : r.invalid + ' of ' + r.total + ' rule(s) have invalid codes. Open the Rules tab to fix (Settings → Show All Tabs).';
-        showSettingsOk(msg);
-      })
-      .withFailureHandler(handleSettingsErr)
-      .consoleValidateRules();
   }
 
   function settingsRefreshReadme() {

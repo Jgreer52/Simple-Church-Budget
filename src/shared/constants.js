@@ -74,7 +74,6 @@ export const TAB = {
   TRANSACTIONS:  'Transactions',
   FUNDS:         'Funds',
   FUND_ALLOCATIONS: 'Fund Allocations',
-  RULES:         'Rules',
   ACCOUNTS:      'Accounts',
   BANK_CONFIG:   'Bank Config',
   RECONCILIATION:'Reconciliation',

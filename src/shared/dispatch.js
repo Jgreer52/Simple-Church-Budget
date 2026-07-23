@@ -17,7 +17,6 @@ export function createDispatchers({ sheets, db }) {
       consoleShowAllTabs:               () => sheets.consoleShowAllTabs(),
       consoleHideUtilityTabs:           () => sheets.consoleHideUtilityTabs(),
       consoleSetGoLiveMonth:            () => sheets.consoleSetGoLiveMonth(...args),
-      consoleValidateRules:             () => sheets.consoleValidateRules(),
       consoleGetSettingsState:          () => sheets.consoleGetSettingsState(),
       consoleRefreshReadme:             () => sheets.consoleRefreshReadme(),
       showImportSidebar:                () => sheets.showImportSidebar(),
