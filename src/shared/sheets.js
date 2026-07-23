@@ -5,19 +5,24 @@
 // in code.gs and BudgetCode.gs by name and return shape.
 // ============================================================
 
-import { getAccessToken } from './auth.js'
-import { TAB, TXN, STATUS } from '../shared/constants.js'
+import { TAB, TXN, STATUS } from './constants.js'
 
 let _activeSpreadsheetId = null
 export function setActiveSpreadsheetId(id) { _activeSpreadsheetId = id }
 export function getActiveSpreadsheetId()    { return _activeSpreadsheetId }
+
+// Each platform's entry file supplies its own auth.js's getAccessToken here
+// once at startup — sheets.js has no direct dependency on either auth.js,
+// since those stay platform-split (loopback HTTP server vs Custom Tab flow).
+let _getAccessToken = null
+export function setAccessTokenProvider(fn) { _getAccessToken = fn }
 
 const SHEETS_BASE = 'https://sheets.googleapis.com/v4/spreadsheets'
 
 // ── Low-level helpers ─────────────────────────────────────────
 
 async function apiGet(path, params = {}) {
-  const token = await getAccessToken()
+  const token = await _getAccessToken()
   const url = new URL(`${SHEETS_BASE}/${_activeSpreadsheetId}${path}`)
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v)
   const res = await fetch(url.toString(), {
@@ -33,7 +38,7 @@ async function apiGet(path, params = {}) {
 }
 
 async function apiPost(path, body) {
-  const token = await getAccessToken()
+  const token = await _getAccessToken()
   const res = await fetch(`${SHEETS_BASE}/${_activeSpreadsheetId}${path}`, {
     method: 'POST',
     headers: {
@@ -52,7 +57,7 @@ async function apiPost(path, body) {
 }
 
 async function apiPut(path, body) {
-  const token = await getAccessToken()
+  const token = await _getAccessToken()
   const res = await fetch(`${SHEETS_BASE}/${_activeSpreadsheetId}${path}`, {
     method: 'PUT',
     headers: {
@@ -1020,7 +1025,7 @@ export async function saveBankConfig(cfg) {
 // ── Spreadsheet creation ──────────────────────────────────────
 
 export async function createSpreadsheet(name) {
-  const token = await getAccessToken()
+  const token = await _getAccessToken()
   // Create the file with all core tabs pre-built so range reads never get 400.
   const res = await fetch('https://sheets.googleapis.com/v4/spreadsheets', {
     method: 'POST',
