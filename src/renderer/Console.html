@@ -2762,7 +2762,9 @@
   function settingsApplyColors() {
     showSettingsBusy();
     google.script.run
-      .withSuccessHandler(function() { showSettingsOk('Color coding applied.'); })
+      .withSuccessHandler(function() {
+        showSettingsOk('Formatting applied — headers, colors, and column widths refreshed across all tabs.');
+      })
       .withFailureHandler(handleSettingsErr)
       .consoleApplyColorCoding();
   }
