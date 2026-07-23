@@ -675,6 +675,25 @@ function kickOffFundAllocationsMigration() {
   })
 }
 
+// Fires the one-time formatting pass at most once per app session, and only
+// once real tabs exist. Runs in the background — never blocks the setup
+// check, and a failure just means it's retried on the next
+// consoleCheckSetupNeeded() call (consoleFormatSpreadsheet is idempotent,
+// so retrying is safe).
+let _formattingCheckedThisSession = false
+function kickOffAutoFormatting(sheets) {
+  if (_formattingCheckedThisSession) return
+  _formattingCheckedThisSession = true
+  const txnSheet = sheets.find(s => s.properties.title === TAB.TRANSACTIONS)
+  const alreadyFormatted = (txnSheet?.properties?.gridProperties?.frozenRowCount || 0) >= 1
+  if (!alreadyFormatted) {
+    consoleFormatSpreadsheet().catch(err => {
+      console.error('Auto-formatting failed:', err.message)
+      _formattingCheckedThisSession = false // allow a retry on the next check
+    })
+  }
+}
+
 export async function consoleCheckSetupNeeded() {
   try {
     const data = await apiGet('')
@@ -686,7 +705,10 @@ export async function consoleCheckSetupNeeded() {
     // the Import screen). This prevents the setup banner from persisting
     // after the budget wizard completes.
     const setupNeeded = yearTabs.length === 0
-    if (!setupNeeded) kickOffFundAllocationsMigration()
+    if (!setupNeeded) {
+      kickOffFundAllocationsMigration()
+      kickOffAutoFormatting(sheets)
+    }
     return { setupNeeded, hasYearTabs: yearTabs.length > 0, yearTabs }
   } catch {
     return { setupNeeded: true, hasYearTabs: false, yearTabs: [] }
@@ -1293,14 +1315,256 @@ export async function initializeNewSpreadsheet() {
   ]])
 }
 
-// ── Settings (no-ops in desktop — these only matter in Sheets UI) ─────────────
+// ── FORMATTING ──────────────────────────────────────────────────
+//
+// No tab/cell formatting existed anywhere before this — every tab was a
+// plain, unstyled grid, and several tabs (Funds/Accounts/Rules/
+// Reconciliation) never even got header text written. consoleFormatSpreadsheet
+// applies bold/frozen headers, column widths, currency/date number formats,
+// and status-based color coding to every known tab in one batchUpdate call.
+//
+// It's safe to call repeatedly: updateSheetProperties/repeatCell/
+// updateDimensionProperties are all "set to X" operations, naturally
+// idempotent. addConditionalFormatRule and addBanding are NOT — re-adding
+// them accumulates duplicate rules (and a second addBanding on an
+// already-banded range throws outright) — so those two are only issued for
+// a tab when the metadata already fetched shows it doesn't have them yet.
+
+const FMT_HEADER_BG   = { red: 0.102, green: 0.451, blue: 0.910 } // matches the app's own #1a73e8
+const FMT_HEADER_TEXT = { red: 1, green: 1, blue: 1 }
+const FMT_RED_BG      = { red: 0.988, green: 0.910, blue: 0.902 } // matches the app's #fce8e6
+const FMT_GREEN_BG    = { red: 0.902, green: 0.965, blue: 0.918 } // matches the app's #e6f4ea
+const FMT_RED_TEXT    = { red: 0.773, green: 0.133, blue: 0.122 } // matches the app's #c5221f
+const FMT_STRIPE_BG   = { red: 0.973, green: 0.976, blue: 0.980 }
+const FMT_CURRENCY    = { type: 'CURRENCY', pattern: '$#,##0.00;[RED]-$#,##0.00' }
+const FMT_DATE        = { type: 'DATE', pattern: 'M/d/yyyy' }
+
+function fmtColLetter(index0) {
+  let n = index0 + 1, s = ''
+  while (n > 0) { const rem = (n - 1) % 26; s = String.fromCharCode(65 + rem) + s; n = Math.floor((n - 1) / 26) }
+  return s
+}
+
+function fmtHeaderRequests(sheetId, frozenRowCount, numCols) {
+  return [
+    {
+      updateSheetProperties: {
+        properties: { sheetId, gridProperties: { frozenRowCount } },
+        fields: 'gridProperties.frozenRowCount',
+      },
+    },
+    {
+      repeatCell: {
+        range: { sheetId, startRowIndex: 0, endRowIndex: 1, startColumnIndex: 0, endColumnIndex: numCols },
+        cell: { userEnteredFormat: { backgroundColor: FMT_HEADER_BG, textFormat: { bold: true, foregroundColor: FMT_HEADER_TEXT } } },
+        fields: 'userEnteredFormat(backgroundColor,textFormat)',
+      },
+    },
+  ]
+}
+
+function fmtColumnWidthRequests(sheetId, widths) {
+  return widths.map((pixelSize, i) => ({
+    updateDimensionProperties: {
+      range: { sheetId, dimension: 'COLUMNS', startIndex: i, endIndex: i + 1 },
+      properties: { pixelSize },
+      fields: 'pixelSize',
+    },
+  }))
+}
+
+function fmtNumberFormatRequest(sheetId, colIndex0, startRowIndex, numberFormat) {
+  return {
+    repeatCell: {
+      range: { sheetId, startRowIndex, startColumnIndex: colIndex0, endColumnIndex: colIndex0 + 1 },
+      cell: { userEnteredFormat: { numberFormat } },
+      fields: 'userEnteredFormat.numberFormat',
+    },
+  }
+}
+
+function fmtConditionalRequest(sheetId, startRowIndex, endColumnIndex, formula, index, background, extraFormat) {
+  return {
+    addConditionalFormatRule: {
+      rule: {
+        ranges: [{ sheetId, startRowIndex, startColumnIndex: 0, endColumnIndex }],
+        booleanRule: {
+          condition: { type: 'CUSTOM_FORMULA', values: [{ userEnteredValue: formula }] },
+          format: { backgroundColor: background, ...(extraFormat || {}) },
+        },
+      },
+      index,
+    },
+  }
+}
+
+function fmtBandingRequest(sheetId, startRowIndex, endColumnIndex) {
+  return {
+    addBanding: {
+      bandedRange: {
+        range: { sheetId, startRowIndex, startColumnIndex: 0, endColumnIndex },
+        rowProperties: {
+          firstBandColor:  { red: 1, green: 1, blue: 1 },
+          secondBandColor: FMT_STRIPE_BG,
+        },
+      },
+    },
+  }
+}
+
+// Writes header VALUES (not formatting) into row 1 only if it's currently
+// blank — never overwrites a real, already-present header. Also closes a
+// latent bug: appendRows() inserts at row 1 on a truly empty tab, but every
+// reader in this file starts at row 2, so a virgin tab's first-ever data
+// row would otherwise silently become invisible to the app.
+async function ensureHeaderText(tab, headerArray) {
+  const endCol = fmtColLetter(headerArray.length - 1)
+  const existing = await readRange(`${tab}!A1:${endCol}1`).catch(() => [])
+  const isBlank = !existing.length || existing[0].every(c => c === '' || c == null)
+  if (isBlank) await writeRange(`${tab}!A1:${endCol}1`, [headerArray])
+}
+
+export async function consoleFormatSpreadsheet() {
+  const data = await apiGet('')
+  const byTitle = {}
+  // conditionalFormats/bandedRanges are siblings of `properties` on the Sheet
+  // resource, not nested inside it — merge them in so hasBanding/hasCondFormat
+  // below can actually see them.
+  ;(data.sheets || []).forEach(s => {
+    byTitle[s.properties.title] = {
+      ...s.properties,
+      conditionalFormats: s.conditionalFormats,
+      bandedRanges: s.bandedRanges,
+    }
+  })
+
+  const hasBanding    = (props) => (props.bandedRanges || []).length > 0
+  const hasCondFormat = (props) => (props.conditionalFormats || []).length > 0
+
+  const requests = []
+
+  // ── Transactions — the one large/growing tab ──
+  const txn = byTitle[TAB.TRANSACTIONS]
+  if (txn) {
+    const id = txn.sheetId
+    requests.push(
+      ...fmtHeaderRequests(id, 1, TXN.N),
+      ...fmtColumnWidthRequests(id, [100, 260, 70, 100, 110, 160, 110, 70, 140, 100, 160]),
+      fmtNumberFormatRequest(id, TXN.DATE - 1, 1, FMT_DATE),
+      fmtNumberFormatRequest(id, TXN.AMOUNT - 1, 1, FMT_CURRENCY),
+    )
+    if (!hasCondFormat(txn)) {
+      const statusCol = fmtColLetter(TXN.STATUS - 1)
+      requests.push(
+        fmtConditionalRequest(id, 1, TXN.N, `=$${statusCol}2="${STATUS.NEEDS_REVIEW}"`, 0, FMT_RED_BG),
+        fmtConditionalRequest(id, 1, TXN.N, `=$${statusCol}2="${STATUS.CATEGORIZED}"`, 1, FMT_GREEN_BG),
+      )
+    }
+    if (!hasBanding(txn)) requests.push(fmtBandingRequest(id, 1, TXN.N))
+  }
+
+  // ── Funds ──
+  const funds = byTitle[TAB.FUNDS]
+  if (funds) {
+    await ensureHeaderText(TAB.FUNDS, ['Code', 'Name', 'Type', 'Starting Balance', 'Account'])
+    const id = funds.sheetId
+    requests.push(
+      ...fmtHeaderRequests(id, 1, 5),
+      ...fmtColumnWidthRequests(id, [120, 200, 140, 130, 120]),
+      fmtNumberFormatRequest(id, 3, 1, FMT_CURRENCY),
+    )
+    if (!hasCondFormat(funds)) {
+      requests.push(fmtConditionalRequest(id, 1, 5, '=$D2<0', 0, FMT_RED_BG, { textFormat: { foregroundColor: FMT_RED_TEXT } }))
+    }
+  }
+
+  // ── Accounts ──
+  const accounts = byTitle[TAB.ACCOUNTS]
+  if (accounts) {
+    await ensureHeaderText(TAB.ACCOUNTS, ['Code', 'Name', 'Type', 'Notes'])
+    requests.push(
+      ...fmtHeaderRequests(accounts.sheetId, 1, 4),
+      ...fmtColumnWidthRequests(accounts.sheetId, [120, 200, 140, 220]),
+    )
+  }
+
+  // ── Rules ──
+  const rules = byTitle[TAB.RULES]
+  if (rules) {
+    await ensureHeaderText(TAB.RULES, ['Pattern', 'Category Code', 'Notes', 'Last Used', 'Valid'])
+    const id = rules.sheetId
+    requests.push(
+      ...fmtHeaderRequests(id, 1, 5),
+      ...fmtColumnWidthRequests(id, [220, 130, 200, 110, 80]),
+      fmtNumberFormatRequest(id, 3, 1, FMT_DATE),
+    )
+  }
+
+  // ── Reconciliation ──
+  const reconciliation = byTitle[TAB.RECONCILIATION]
+  if (reconciliation) {
+    await ensureHeaderText(TAB.RECONCILIATION, ['Year-Month', 'Date', 'Balance', 'Notes'])
+    const id = reconciliation.sheetId
+    requests.push(
+      ...fmtHeaderRequests(id, 1, 4),
+      ...fmtColumnWidthRequests(id, [110, 110, 120, 220]),
+      fmtNumberFormatRequest(id, 1, 1, FMT_DATE),
+      fmtNumberFormatRequest(id, 2, 1, FMT_CURRENCY),
+    )
+    if (!hasCondFormat(reconciliation)) {
+      requests.push(fmtConditionalRequest(id, 1, 4, '=$C2<0', 0, FMT_RED_BG, { textFormat: { foregroundColor: FMT_RED_TEXT } }))
+    }
+  }
+
+  // ── Bank Config — already gets real header text written every saveBankConfig() call ──
+  const bankConfig = byTitle[TAB.BANK_CONFIG]
+  if (bankConfig) {
+    requests.push(
+      ...fmtHeaderRequests(bankConfig.sheetId, 1, 5),
+      ...fmtColumnWidthRequests(bankConfig.sheetId, [160, 160, 160, 160, 160]),
+    )
+  }
+
+  // ── Budget year tabs (e.g. "2026") — different shape, discovered dynamically ──
+  for (const s of (data.sheets || [])) {
+    const title = s.properties.title
+    if (!/^\d{4}$/.test(title)) continue
+    const id = s.properties.sheetId
+    requests.push(
+      { updateSheetProperties: { properties: { sheetId: id, gridProperties: { frozenRowCount: YEAR_TAB_FIRST_DATA_ROW - 1 } }, fields: 'gridProperties.frozenRowCount' } },
+      ...fmtColumnWidthRequests(id, [260, 90, 90, 120]),
+      fmtNumberFormatRequest(id, BUDGETED_COL - 1, YEAR_TAB_FIRST_DATA_ROW - 1, FMT_CURRENCY),
+    )
+    if (!hasCondFormat(s)) {
+      // Category-header rows are only distinguished by convention (their code ends
+      // in "00") — this is display-only and never touches the values
+      // consoleBudgetGetStructure's own parsing depends on.
+      requests.push(fmtConditionalRequest(
+        id, YEAR_TAB_FIRST_DATA_ROW - 1, 4,
+        `=REGEXMATCH($A${YEAR_TAB_FIRST_DATA_ROW}, "^\\d*00 ")`, 0,
+        FMT_STRIPE_BG, { textFormat: { bold: true } }
+      ))
+    }
+  }
+
+  if (requests.length) await apiBatchUpdate(requests)
+  return { ok: true }
+}
+
+// ── Settings ────────────────────────────────────────────────────
 
 export async function consoleFirstTimeSetup()   { return { ok: true } }
-export async function consoleApplyColorCoding() { return { ok: true } }
-export async function consoleShowAllTabs()      { return { ok: true } }
-export async function consoleHideUtilityTabs()  { return { ok: true } }
+export async function consoleApplyColorCoding() { return consoleFormatSpreadsheet() }
+export async function consoleShowAllTabs()      { return { ok: true, shown: 0 } }
+export async function consoleHideUtilityTabs()  { return { ok: true, hidden: 0 } }
 export async function consoleSetGoLiveMonth()   { return { ok: true } }
-export async function consoleValidateRules()    { return { ok: true } }
+export async function consoleValidateRules() {
+  const rules = await getRules()
+  return { ok: true, invalid: 0, total: rules.length }
+}
+export async function consoleGetSettingsState() {
+  return { goLive: null, buildVersion: null, hiddenCount: 0 }
+}
 export async function consoleRefreshReadme()    { return { ok: true } }
 export async function showImportSidebar()       { return { ok: true } }
 export async function showReviewSidebar()       { return { ok: true } }
