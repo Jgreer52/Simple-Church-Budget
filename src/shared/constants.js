@@ -73,7 +73,6 @@ export const IPC = {
 export const TAB = {
   TRANSACTIONS:  'Transactions',
   FUNDS:         'Funds',
-  RULES:         'Rules',
   ACCOUNTS:      'Accounts',
   BANK_CONFIG:   'Bank Config',
   RECONCILIATION:'Reconciliation',

@@ -201,14 +201,10 @@ export async function getIncomeReviewQueue() {
   return queue
 }
 
-export async function saveReviewDecision(sheetRow, categoryCode, saveRule, pattern) {
+export async function saveReviewDecision(sheetRow, categoryCode) {
   const categoryName = await lookupCategoryName(categoryCode)
   const range = `${TAB.TRANSACTIONS}!E${sheetRow}:G${sheetRow}`
   await writeRange(range, [[categoryCode, categoryName, STATUS.CATEGORIZED]])
-
-  if (saveRule && pattern) {
-    await saveRule_({ pattern, categoryCode })
-  }
 
   await recalcRowBudget(sheetRow)
   return { ok: true }
@@ -403,7 +399,7 @@ export async function importTransactions(rows) {
   return { imported: toImport.length, skipped: rows.length - toImport.length }
 }
 
-// ── CATEGORIES / FUNDS / RULES ────────────────────────────────
+// ── CATEGORIES / FUNDS ─────────────────────────────────────────
 
 export async function getCategoryOptions() {
   const [fundsRows, budgetRows] = await Promise.all([
@@ -450,27 +446,6 @@ export async function lookupCategoryName(code) {
     _catCacheTime = Date.now()
   }
   return _catCache[code] || code
-}
-
-// ── RULES ─────────────────────────────────────────────────────
-
-async function saveRule_({ pattern, categoryCode }) {
-  const name = await lookupCategoryName(categoryCode)
-  const today = new Date().toLocaleDateString('en-US')
-  await appendRows(TAB.RULES, [[pattern, categoryCode, '', today, 'Yes']])
-}
-
-export async function getRules() {
-  const rows = await readRange(`${TAB.RULES}!A2:E`).catch(() => [])
-  return rows
-    .filter(r => r[0])
-    .map(r => ({
-      pattern:  String(r[0] || ''),
-      category: String(r[1] || ''),
-      notes:    String(r[2] || ''),
-      lastUsed: String(r[3] || ''),
-      valid:    String(r[4] || ''),
-    }))
 }
 
 // ── FUNDS ─────────────────────────────────────────────────────
@@ -1263,18 +1238,6 @@ export async function consoleFormatSpreadsheet() {
     )
   }
 
-  // ── Rules ──
-  const rules = byTitle[TAB.RULES]
-  if (rules) {
-    await ensureHeaderText(TAB.RULES, ['Pattern', 'Category Code', 'Notes', 'Last Used', 'Valid'])
-    const id = rules.sheetId
-    requests.push(
-      ...fmtHeaderRequests(id, 1, 5),
-      ...fmtColumnWidthRequests(id, [220, 130, 200, 110, 80]),
-      fmtNumberFormatRequest(id, 3, 1, FMT_DATE),
-    )
-  }
-
   // ── Reconciliation ──
   const reconciliation = byTitle[TAB.RECONCILIATION]
   if (reconciliation) {
@@ -1333,10 +1296,6 @@ export async function consoleApplyColorCoding() { return consoleFormatSpreadshee
 export async function consoleShowAllTabs()      { return { ok: true, shown: 0 } }
 export async function consoleHideUtilityTabs()  { return { ok: true, hidden: 0 } }
 export async function consoleSetGoLiveMonth()   { return { ok: true } }
-export async function consoleValidateRules() {
-  const rules = await getRules()
-  return { ok: true, invalid: 0, total: rules.length }
-}
 export async function consoleGetSettingsState() {
   return { goLive: null, buildVersion: null, hiddenCount: 0 }
 }

@@ -8,7 +8,7 @@
 // ============================================================
 
 import { getDb, cacheTransactions, cacheFunds, cacheAccounts,
-         cacheRules, cacheReconciliation, setMeta, getMeta,
+         cacheReconciliation, setMeta, getMeta,
          getPendingChanges, deletePendingChange, markPendingChangeError } from './db.js'
 import * as sheets from './sheets.js'
 import { TAB, TXN } from './constants.js'
@@ -53,9 +53,6 @@ export async function syncFromSheets(onProgress) {
 
   progress({ step: 'accounts', pct: 55 })
   await syncAccounts()
-
-  progress({ step: 'rules', pct: 70 })
-  await syncRules()
 
   progress({ step: 'reconciliation', pct: 85 })
   await syncReconciliation()
@@ -105,17 +102,6 @@ async function syncAccounts() {
     name:      a.name,
     type:      a.type,
     notes:     a.notes,
-  })))
-}
-
-async function syncRules() {
-  const rules = await sheets.getRules()
-  cacheRules(rules.map(r => ({
-    pattern:   r.pattern,
-    category:  r.category,
-    notes:     r.notes,
-    last_used: r.lastUsed,
-    valid:     r.valid,
   })))
 }
 

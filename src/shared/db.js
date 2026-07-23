@@ -75,14 +75,6 @@ function applyMigrations() {
       type      TEXT,
       notes     TEXT
     );
-    CREATE TABLE IF NOT EXISTS rules (
-      rowid     INTEGER PRIMARY KEY AUTOINCREMENT,
-      pattern   TEXT,
-      category  TEXT,
-      notes     TEXT,
-      last_used TEXT,
-      valid     TEXT
-    );
     CREATE TABLE IF NOT EXISTS reconciliation (
       year_month TEXT PRIMARY KEY,
       date       TEXT,
@@ -206,20 +198,6 @@ export function getCachedAccounts() {
   return queryAll('SELECT * FROM accounts ORDER BY code')
 }
 
-// ── Cache: Rules ──────────────────────────────────────────────
-
-export function cacheRules(rules) {
-  db.run('DELETE FROM rules')
-  db.run('BEGIN TRANSACTION')
-  try {
-    for (const r of rules)
-      db.run('INSERT INTO rules(pattern,category,notes,last_used,valid)VALUES(?,?,?,?,?)',
-        [r.pattern, r.category, r.notes, r.last_used, r.valid])
-    db.run('COMMIT')
-  } catch (e) { db.run('ROLLBACK'); throw e }
-  persistDatabase()
-}
-
 // ── Cache: Reconciliation ─────────────────────────────────────
 
 export function cacheReconciliation(rows) {
@@ -282,7 +260,6 @@ export function clearCache() {
   db.run('DELETE FROM transactions')
   db.run('DELETE FROM funds')
   db.run('DELETE FROM accounts')
-  db.run('DELETE FROM rules')
   db.run('DELETE FROM reconciliation')
   db.run('DELETE FROM pending_changes')
   db.run('DELETE FROM meta')
