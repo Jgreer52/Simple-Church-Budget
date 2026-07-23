@@ -13,7 +13,7 @@ import os from 'os'
 
 import { openDatabase, getPendingCount } from './db.js'
 import { startOAuthFlow, logout, isAuthenticated, getUserInfo, getAccessToken } from './auth.js'
-import { syncAll, isOnline } from './sync.js'
+import { syncAll, isOnline } from '../shared/sync.js'
 import * as sheets from '../shared/sheets.js'
 import * as db from './db.js'
 import * as budgetStore from './budgets.js'

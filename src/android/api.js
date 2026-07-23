@@ -6,7 +6,7 @@
 // ============================================================
 
 import * as auth    from './auth.js'
-import * as sync    from './sync.js'
+import * as sync    from '../shared/sync.js'
 import * as sheets  from '../shared/sheets.js'
 import * as db      from './db.js'
 import * as budgets from './budgets.js'
