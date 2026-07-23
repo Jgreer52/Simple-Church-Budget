@@ -12,12 +12,13 @@ import fs from 'fs'
 import os from 'os'
 
 import { openDatabase, getPendingCount } from './db.js'
-import { startOAuthFlow, logout, isAuthenticated, getUserInfo } from './auth.js'
-import { syncAll, isOnline } from './sync.js'
-import * as sheets from './sheets.js'
+import { startOAuthFlow, logout, isAuthenticated, getUserInfo, getAccessToken } from './auth.js'
+import { syncAll, isOnline } from '../shared/sync.js'
+import * as sheets from '../shared/sheets.js'
 import * as db from './db.js'
 import * as budgetStore from './budgets.js'
 import { IPC } from '../shared/constants.js'
+import { createDispatchers } from '../shared/dispatch.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -87,19 +88,19 @@ async function isDevServerRunning() {
 
 // ── Application menu ──────────────────────────────────────────
 
-function buildAppMenu() {
-  const budgetList = budgetStore.listBudgets()
+async function buildAppMenu() {
+  const budgetList = await budgetStore.listBudgets()
   const activeId   = sheets.getActiveSpreadsheetId()
 
   const budgetItems = budgetList.map(b => ({
     label: (b.id === activeId ? '✓  ' : '    ') + b.name,
-    click() {
+    async click() {
       if (b.id === activeId) return
       sheets.setActiveSpreadsheetId(b.id)
       db.clearCache()
-      budgetStore.setLastActive(b.id)
+      await budgetStore.setLastActive(b.id)
       mainWindow?.webContents.send('menu:action', { type: 'openBudget', id: b.id })
-      buildAppMenu()
+      await buildAppMenu()
     },
   }))
 
@@ -141,10 +142,10 @@ app.whenReady().then(async () => {
   catch (err) { console.error('DB open failed:', err.message) }
 
   // Restore the last-used budget so sync and any early IPC calls have an active sheet.
-  const lastId = budgetStore.getLastActiveId()
+  const lastId = await budgetStore.getLastActiveId()
   if (lastId) sheets.setActiveSpreadsheetId(lastId)
 
-  buildAppMenu()
+  await buildAppMenu()
   await createWindow()
 
   try {
@@ -239,138 +240,13 @@ ipcMain.handle(IPC.SHEETS_CALL, async (_, { fn, args }) => {
   }
 })
 
-async function dispatchSheetsCall(fn, args) {
-  const map = {
-    // Status / setup
-    consoleCheckSetupNeeded:          () => sheets.consoleCheckSetupNeeded(),
-    getConsoleStatus:                 () => sheets.getConsoleStatus(),
-    getStatusSummary:                 () => sheets.getStatusSummary(),
-    consoleRecalculateAll:            () => sheets.consoleRecalculateAll(),
-    consoleFirstTimeSetup:            () => sheets.consoleFirstTimeSetup(),
-    consoleApplyColorCoding:          () => sheets.consoleApplyColorCoding(),
-    consoleFormatSpreadsheet:         () => sheets.consoleFormatSpreadsheet(),
-    consoleShowAllTabs:               () => sheets.consoleShowAllTabs(),
-    consoleHideUtilityTabs:           () => sheets.consoleHideUtilityTabs(),
-    consoleSetGoLiveMonth:            () => sheets.consoleSetGoLiveMonth(...args),
-    consoleValidateRules:             () => sheets.consoleValidateRules(),
-    consoleGetSettingsState:          () => sheets.consoleGetSettingsState(),
-    consoleRefreshReadme:             () => sheets.consoleRefreshReadme(),
-    showImportSidebar:                () => sheets.showImportSidebar(),
-    showReviewSidebar:                () => sheets.showReviewSidebar(),
-    // Categories
-    getCategoryOptions:               () => sheets.getCategoryOptions(),
-    consoleGetCategoryList:           () => sheets.consoleGetCategoryList(),
-    getBankConfig:                    () => sheets.getBankConfig(),
-    saveBankConfig:                   () => sheets.saveBankConfig(...args),
-    // Transactions
-    consoleAddTransaction:            () => sheets.consoleAddTransaction(...args),
-    consoleFindTransactions:          () => sheets.consoleFindTransactions(...args),
-    consoleGetTransaction:            () => sheets.consoleGetTransaction(...args),
-    consoleUpdateTransaction:         () => sheets.consoleUpdateTransaction(...args),
-    consoleDeleteTransaction:         () => sheets.consoleDeleteTransaction(...args),
-    findTransactions:                 () => sheets.findTransactions(...args),
-    getTransactionByRow:              () => sheets.getTransactionByRow(...args),
-    saveEditTransaction:              () => sheets.saveEditTransaction(...args),
-    deleteTransaction:                () => sheets.deleteTransaction(...args),
-    addTransaction:                   () => sheets.addTransaction(...args),
-    // Review
-    consoleGetReviewItems:            () => sheets.consoleGetReviewItems(),
-    consoleGetReviewQueue:            () => sheets.consoleGetReviewQueue(),
-    getReviewQueue:                   () => sheets.getReviewQueue(),
-    getIncomeReviewQueue:             () => sheets.getIncomeReviewQueue(),
-    saveReviewDecision:               () => sheets.saveReviewDecision(...args),
-    // Import
-    consoleScanCsvForPeriods:         () => sheets.consoleScanCsvForPeriods(...args),
-    consoleImportCsv:                 () => sheets.consoleImportCsv(...args),
-    importTransactions:               () => sheets.importTransactions(...args),
-    // Split — normally intercepted by the renderer shim before this IPC call
-    // is ever made.  The shim renders SplitDialog.html inline as a modal
-    // overlay.  This entry is a safe fallback in case the shim misses it.
-    getSplitTarget:                   () => sheets.getSplitTarget(...args),
-    saveSplit:                        () => sheets.saveSplit(...args),
-    showSplitDialog:                  () => ({ ok: true }),
-    showTreasurerConsole:             () => ({ ok: true }),
-    // Funds
-    consoleListFundsWithBalances:     () => sheets.consoleListFundsWithBalances(),
-    consoleSaveFund:                  () => sheets.consoleSaveFund(...args),
-    getFundList:                      () => sheets.getFundList(),
-    saveFund:                         () => sheets.saveFund(...args),
-    deleteFund:                       () => sheets.deleteFund(...args),
-    // Accounts
-    consoleListAccounts:              () => sheets.consoleListAccounts(),
-    consoleSaveAccount:               () => sheets.consoleSaveAccount(...args),
-    consoleDeleteAccount:             () => sheets.consoleDeleteAccount(...args),
-    getAccountList:                   () => sheets.getAccountList(),
-    saveAccount:                      () => sheets.saveAccount(...args),
-    // Reconciliation
-    consoleListReconciliations:           () => sheets.consoleListReconciliations(),
-    consoleCalculatedCheckingBalance:     () => sheets.consoleCalculatedCheckingBalance(...args),
-    consoleSaveReconciliation:            () => sheets.consoleSaveReconciliation(...args),
-    getReconciliationList:                () => sheets.getReconciliationList(),
-    saveReconciliation:                   () => sheets.saveReconciliation(...args),
-    // Budget
-    consoleBudgetGetStructure:        () => sheets.consoleBudgetGetStructure(...args),
-    consoleBudgetListYears:           () => sheets.consoleBudgetListYears(),
-    consoleListYears:                 () => sheets.consoleListYears(),
-    consoleBudgetAddCategory:         () => sheets.consoleBudgetAddCategory(...args),
-    consoleBudgetAddLineItem:         () => sheets.consoleBudgetAddLineItem(...args),
-    consoleBudgetDeleteItem:          () => sheets.consoleBudgetDeleteItem(...args),
-    consoleBudgetSetupNew:            () => sheets.consoleBudgetSetupNew(...args),
-    consoleBudgetSuggestCategoryCode: () => sheets.consoleBudgetSuggestCategoryCode(...args),
-    consoleBudgetSuggestLineCode:     () => sheets.consoleBudgetSuggestLineCode(...args),
-    consoleBudgetUpdateItem:          () => sheets.consoleBudgetUpdateItem(...args),
-    consoleBudgetGetViewData:         () => sheets.consoleBudgetGetViewData(...args),
-    // Report
-    consoleGenerateReport:            () => sheets.consoleGenerateReport(...args),
-    consoleGenerateYtdReport:         () => sheets.consoleGenerateYtdReport(...args),
-  }
-  if (!map[fn]) throw new Error(`Unknown function: ${fn}`)
-  return map[fn]()
-}
-
-async function dispatchOffline(fn, args) {
-  const reads = {
-    getReviewQueue:          () => db.getCachedReviewQueue(),
-    getIncomeReviewQueue:    () => db.getCachedReviewQueue().filter(r => r.amount < 0),
-    findTransactions:        () => db.getCachedTransactions(args[0] || {}),
-    getFundList:             () => db.getCachedFunds(),
-    getAccountList:          () => db.getCachedAccounts(),
-    getStatusSummary:        () => db.getStatusSummaryFromCache(),
-    consoleCheckSetupNeeded: () => ({ setupNeeded: false, hasYearTabs: true, yearTabs: [] }),
-    getConsoleStatus: () => ({
-      ...db.getStatusSummaryFromCache(),
-      currentYear:       new Date().getFullYear(),
-      currentMonthIndex: new Date().getMonth() + 1,
-      currentMonthName:  ['January','February','March','April','May','June',
-        'July','August','September','October','November','December'][new Date().getMonth()],
-    }),
-  }
-  if (reads[fn]) return { ok: true, data: reads[fn]() }
-
-  const writes = [
-    'saveReviewDecision',
-    'saveEditTransaction', 'deleteTransaction', 'addTransaction',
-    'consoleAddTransaction', 'consoleUpdateTransaction', 'consoleDeleteTransaction',
-    'importTransactions', 'consoleImportCsv',
-    'saveSplit',
-    'saveReconciliation', 'consoleSaveReconciliation',
-    'saveFund', 'deleteFund', 'consoleSaveFund',
-    'saveAccount', 'consoleSaveAccount', 'consoleDeleteAccount',
-    'consoleBudgetSetupNew', 'consoleBudgetAddCategory', 'consoleBudgetAddLineItem',
-    'consoleBudgetUpdateItem', 'consoleBudgetDeleteItem',
-  ]
-  if (writes.includes(fn)) {
-    db.enqueueChange(fn, { args })
-    return { ok: true, data: { queued: true }, offline: true }
-  }
-
-  return { ok: false, error: `"${fn}" not available offline.` }
-}
+sheets.setAccessTokenProvider(getAccessToken)
+const { dispatchSheetsCall, dispatchOffline } = createDispatchers({ sheets, db })
 
 // ── IPC: Budget file management ───────────────────────────────
 
 ipcMain.handle('budgets:list', async () => {
-  try { return { ok: true, data: budgetStore.listBudgets() } }
+  try { return { ok: true, data: await budgetStore.listBudgets() } }
   catch (err) { return { ok: false, error: err.message } }
 })
 
@@ -378,8 +254,8 @@ ipcMain.handle('budgets:setActive', async (_, { id }) => {
   try {
     sheets.setActiveSpreadsheetId(id)
     db.clearCache()
-    budgetStore.setLastActive(id)
-    buildAppMenu()
+    await budgetStore.setLastActive(id)
+    await buildAppMenu()
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err.message }
@@ -392,8 +268,8 @@ ipcMain.handle('budgets:create', async (_, { name }) => {
     sheets.setActiveSpreadsheetId(id)
     await sheets.initializeNewSpreadsheet()
     db.clearCache()
-    budgetStore.addBudget({ id, name: name.trim() })
-    buildAppMenu()
+    await budgetStore.addBudget({ id, name: name.trim() })
+    await buildAppMenu()
     return { ok: true, budget: { id, name: name.trim() } }
   } catch (err) {
     return { ok: false, error: err.message }
@@ -402,7 +278,7 @@ ipcMain.handle('budgets:create', async (_, { name }) => {
 
 ipcMain.handle('budgets:remove', async (_, { id }) => {
   try {
-    budgetStore.removeBudget(id)
+    await budgetStore.removeBudget(id)
     if (sheets.getActiveSpreadsheetId() === id) sheets.setActiveSpreadsheetId(null)
     return { ok: true }
   } catch (err) {
@@ -427,8 +303,8 @@ ipcMain.handle('budgets:addExisting', async (_, { id, name }) => {
   try {
     sheets.setActiveSpreadsheetId(id)
     db.clearCache()
-    budgetStore.addBudget({ id, name })
-    buildAppMenu()
+    await budgetStore.addBudget({ id, name })
+    await buildAppMenu()
     return { ok: true, budget: { id, name } }
   } catch (err) {
     return { ok: false, error: err.message }

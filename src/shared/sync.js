@@ -11,7 +11,7 @@ import { getDb, cacheTransactions, cacheFunds, cacheAccounts,
          cacheRules, cacheReconciliation, setMeta, getMeta,
          getPendingChanges, deletePendingChange, markPendingChangeError } from './db.js'
 import * as sheets from './sheets.js'
-import { TAB, TXN } from '../shared/constants.js'
+import { TAB, TXN } from './constants.js'
 
 // ── Connectivity check ────────────────────────────────────────
 // Result is cached for 30s and de-duplicated so concurrent IPC calls
@@ -155,32 +155,43 @@ export async function flushQueue(onProgress) {
   return { flushed, errors }
 }
 
-// Maps queued function names → actual sheets.* functions
+// Maps every queueable function name (must match dispatchOffline's `writes`
+// list in src/shared/dispatch.js) to the sheets.* function that replays it.
+// Queued items are stored as { args: [...] } — the exact positional
+// arguments the original call was made with (see dispatchOffline's
+// `db.enqueueChange(fn, { args })`) — so every handler here is just
+// spread-called with them, the same way the online path calls
+// `sheets.fn(...args)`.
+const FLUSH_HANDLERS = {
+  saveReviewDecision:        sheets.saveReviewDecision,
+  saveEditTransaction:       sheets.saveEditTransaction,
+  deleteTransaction:         sheets.deleteTransaction,
+  addTransaction:            sheets.addTransaction,
+  consoleAddTransaction:     sheets.consoleAddTransaction,
+  consoleUpdateTransaction:  sheets.consoleUpdateTransaction,
+  consoleDeleteTransaction:  sheets.consoleDeleteTransaction,
+  importTransactions:        sheets.importTransactions,
+  consoleImportCsv:          sheets.consoleImportCsv,
+  saveSplit:                 sheets.saveSplit,
+  saveReconciliation:        sheets.saveReconciliation,
+  consoleSaveReconciliation: sheets.consoleSaveReconciliation,
+  saveFund:                  sheets.saveFund,
+  deleteFund:                sheets.deleteFund,
+  consoleSaveFund:           sheets.consoleSaveFund,
+  saveAccount:               sheets.saveAccount,
+  consoleSaveAccount:        sheets.consoleSaveAccount,
+  consoleDeleteAccount:      sheets.consoleDeleteAccount,
+  consoleBudgetSetupNew:     sheets.consoleBudgetSetupNew,
+  consoleBudgetAddCategory:  sheets.consoleBudgetAddCategory,
+  consoleBudgetAddLineItem:  sheets.consoleBudgetAddLineItem,
+  consoleBudgetUpdateItem:   sheets.consoleBudgetUpdateItem,
+  consoleBudgetDeleteItem:   sheets.consoleBudgetDeleteItem,
+}
+
 async function dispatchSheetsFn(fnName, payload) {
-  switch (fnName) {
-    case 'saveReviewDecision':
-      return sheets.saveReviewDecision(payload.sheetRow, payload.categoryCode, payload.saveRule, payload.pattern)
-    case 'saveEditTransaction':
-      return sheets.saveEditTransaction(payload.sheetRow, payload.fields)
-    case 'deleteTransaction':
-      return sheets.deleteTransaction(payload.sheetRow)
-    case 'addTransaction':
-      return sheets.addTransaction(payload.fields)
-    case 'saveSplit':
-      return sheets.saveSplit(payload.sheetRow, payload.allocations)
-    case 'importTransactions':
-      return sheets.importTransactions(payload.rows)
-    case 'saveReconciliation':
-      return sheets.saveReconciliation(payload)
-    case 'saveFund':
-      return sheets.saveFund(payload)
-    case 'deleteFund':
-      return sheets.deleteFund(payload.sheetRow)
-    case 'saveAccount':
-      return sheets.saveAccount(payload)
-    default:
-      throw new Error(`Unknown queued function: ${fnName}`)
-  }
+  const handler = FLUSH_HANDLERS[fnName]
+  if (!handler) throw new Error(`Unknown queued function: ${fnName}`)
+  return handler(...(payload.args || []))
 }
 
 // ── Full sync (flush then pull) ───────────────────────────────
