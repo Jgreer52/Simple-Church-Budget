@@ -88,19 +88,19 @@ async function isDevServerRunning() {
 
 // ── Application menu ──────────────────────────────────────────
 
-function buildAppMenu() {
-  const budgetList = budgetStore.listBudgets()
+async function buildAppMenu() {
+  const budgetList = await budgetStore.listBudgets()
   const activeId   = sheets.getActiveSpreadsheetId()
 
   const budgetItems = budgetList.map(b => ({
     label: (b.id === activeId ? '✓  ' : '    ') + b.name,
-    click() {
+    async click() {
       if (b.id === activeId) return
       sheets.setActiveSpreadsheetId(b.id)
       db.clearCache()
-      budgetStore.setLastActive(b.id)
+      await budgetStore.setLastActive(b.id)
       mainWindow?.webContents.send('menu:action', { type: 'openBudget', id: b.id })
-      buildAppMenu()
+      await buildAppMenu()
     },
   }))
 
@@ -142,10 +142,10 @@ app.whenReady().then(async () => {
   catch (err) { console.error('DB open failed:', err.message) }
 
   // Restore the last-used budget so sync and any early IPC calls have an active sheet.
-  const lastId = budgetStore.getLastActiveId()
+  const lastId = await budgetStore.getLastActiveId()
   if (lastId) sheets.setActiveSpreadsheetId(lastId)
 
-  buildAppMenu()
+  await buildAppMenu()
   await createWindow()
 
   try {
@@ -246,7 +246,7 @@ const { dispatchSheetsCall, dispatchOffline } = createDispatchers({ sheets, db }
 // ── IPC: Budget file management ───────────────────────────────
 
 ipcMain.handle('budgets:list', async () => {
-  try { return { ok: true, data: budgetStore.listBudgets() } }
+  try { return { ok: true, data: await budgetStore.listBudgets() } }
   catch (err) { return { ok: false, error: err.message } }
 })
 
@@ -254,8 +254,8 @@ ipcMain.handle('budgets:setActive', async (_, { id }) => {
   try {
     sheets.setActiveSpreadsheetId(id)
     db.clearCache()
-    budgetStore.setLastActive(id)
-    buildAppMenu()
+    await budgetStore.setLastActive(id)
+    await buildAppMenu()
     return { ok: true }
   } catch (err) {
     return { ok: false, error: err.message }
@@ -268,8 +268,8 @@ ipcMain.handle('budgets:create', async (_, { name }) => {
     sheets.setActiveSpreadsheetId(id)
     await sheets.initializeNewSpreadsheet()
     db.clearCache()
-    budgetStore.addBudget({ id, name: name.trim() })
-    buildAppMenu()
+    await budgetStore.addBudget({ id, name: name.trim() })
+    await buildAppMenu()
     return { ok: true, budget: { id, name: name.trim() } }
   } catch (err) {
     return { ok: false, error: err.message }
@@ -278,7 +278,7 @@ ipcMain.handle('budgets:create', async (_, { name }) => {
 
 ipcMain.handle('budgets:remove', async (_, { id }) => {
   try {
-    budgetStore.removeBudget(id)
+    await budgetStore.removeBudget(id)
     if (sheets.getActiveSpreadsheetId() === id) sheets.setActiveSpreadsheetId(null)
     return { ok: true }
   } catch (err) {
@@ -303,8 +303,8 @@ ipcMain.handle('budgets:addExisting', async (_, { id, name }) => {
   try {
     sheets.setActiveSpreadsheetId(id)
     db.clearCache()
-    budgetStore.addBudget({ id, name })
-    buildAppMenu()
+    await budgetStore.addBudget({ id, name })
+    await buildAppMenu()
     return { ok: true, budget: { id, name } }
   } catch (err) {
     return { ok: false, error: err.message }
