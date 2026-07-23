@@ -10,7 +10,7 @@
 import { getDb, cacheTransactions, cacheFunds, cacheAccounts,
          cacheRules, cacheReconciliation, setMeta, getMeta,
          getPendingChanges, deletePendingChange, markPendingChangeError } from './db.js'
-import * as sheets from './sheets.js'
+import * as sheets from '../shared/sheets.js'
 import { TAB, TXN } from '../shared/constants.js'
 
 // ── Connectivity check ────────────────────────────────────────

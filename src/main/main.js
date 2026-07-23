@@ -12,9 +12,9 @@ import fs from 'fs'
 import os from 'os'
 
 import { openDatabase, getPendingCount } from './db.js'
-import { startOAuthFlow, logout, isAuthenticated, getUserInfo } from './auth.js'
+import { startOAuthFlow, logout, isAuthenticated, getUserInfo, getAccessToken } from './auth.js'
 import { syncAll, isOnline } from './sync.js'
-import * as sheets from './sheets.js'
+import * as sheets from '../shared/sheets.js'
 import * as db from './db.js'
 import * as budgetStore from './budgets.js'
 import { IPC } from '../shared/constants.js'
@@ -240,6 +240,7 @@ ipcMain.handle(IPC.SHEETS_CALL, async (_, { fn, args }) => {
   }
 })
 
+sheets.setAccessTokenProvider(getAccessToken)
 const { dispatchSheetsCall, dispatchOffline } = createDispatchers({ sheets, db })
 
 // ── IPC: Budget file management ───────────────────────────────

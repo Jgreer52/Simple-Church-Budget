@@ -7,11 +7,12 @@
 
 import * as auth    from './auth.js'
 import * as sync    from './sync.js'
-import * as sheets  from './sheets.js'
+import * as sheets  from '../shared/sheets.js'
 import * as db      from './db.js'
 import * as budgets from './budgets.js'
 import { createDispatchers } from '../shared/dispatch.js'
 
+sheets.setAccessTokenProvider(auth.getAccessToken)
 const { dispatchSheetsCall, dispatchOffline } = createDispatchers({ sheets, db })
 
 let _syncStatusListeners = []
