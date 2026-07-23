@@ -11,7 +11,7 @@ import { getDb, cacheTransactions, cacheFunds, cacheAccounts, cacheFundAllocatio
          cacheRules, cacheReconciliation, setMeta, getMeta,
          getPendingChanges, deletePendingChange, markPendingChangeError } from './db.js'
 import * as sheets from './sheets.js'
-import { TAB, TXN } from '../shared/constants.js'
+import { TAB, TXN } from './constants.js'
 
 // ── Connectivity check ────────────────────────────────────────
 // Result is cached for 30s and de-duplicated so concurrent IPC calls
@@ -28,11 +28,15 @@ export async function isOnline() {
   _onlineCacheTime = Date.now()
   _onlinePromise = (async () => {
     try {
-      const res = await fetch('https://www.googleapis.com/generate_204', {
+      // no-cors: generate_204 sends no Access-Control-Allow-Origin header, so a
+      // normal cors-mode fetch always throws from a WebView origin. We only need
+      // to know the request completed, not read the (opaque) response.
+      await fetch('https://www.googleapis.com/generate_204', {
         method: 'HEAD',
+        mode: 'no-cors',
         signal: AbortSignal.timeout(3000)
       })
-      return res.status === 204 || res.ok
+      return true
     } catch {
       return false
     }
@@ -171,14 +175,12 @@ export async function flushQueue(onProgress) {
 }
 
 // Maps every queueable function name (must match dispatchOffline's `writes`
-// list in main.js) to the sheets.* function that replays it. Queued items
-// are stored as { args: [...] } — the exact positional arguments the
-// original call was made with (see dispatchOffline's `db.enqueueChange(fn,
-// { args })`) — so every handler here is just spread-called with them, the
-// same way the online path calls `sheets.fn(...args)`. Previously each case
-// hand-destructured payload.sheetRow / payload.fields / etc., which was
-// wrong (payload is never shaped like that) and silently corrupted or
-// dropped every offline-queued write for the functions listed below.
+// list in src/shared/dispatch.js) to the sheets.* function that replays it.
+// Queued items are stored as { args: [...] } — the exact positional
+// arguments the original call was made with (see dispatchOffline's
+// `db.enqueueChange(fn, { args })`) — so every handler here is just
+// spread-called with them, the same way the online path calls
+// `sheets.fn(...args)`.
 const FLUSH_HANDLERS = {
   saveReviewDecision:        sheets.saveReviewDecision,
   saveEditTransaction:       sheets.saveEditTransaction,
