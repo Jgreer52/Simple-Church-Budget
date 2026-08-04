@@ -6,3 +6,6 @@ release/
 *.db
 *.db-journal
 src/shared/secrets.js
+android/keystore.properties
+android/keystore/*.jks
+android/keystore/*.keystore

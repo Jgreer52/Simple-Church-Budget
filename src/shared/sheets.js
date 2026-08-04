@@ -584,9 +584,12 @@ export async function consoleMigrateFundAllocations() {
 }
 
 // ── ACCOUNTS ──────────────────────────────────────────────────
+// Columns E—I hold CD terms (principal/open date/term/APY/months already
+// accrued) and are blank for every non-CD account. See accrueCdInterest()
+// for how they drive automatic interest posting.
 
 export async function getAccountList() {
-  const rows = await readRange(`${TAB.ACCOUNTS}!A2:D`).catch(() => [])
+  const rows = await readRange(`${TAB.ACCOUNTS}!A2:I`).catch(() => [])
   return rows
     .filter(r => r[0])
     .map((r, i) => ({
@@ -595,15 +598,30 @@ export async function getAccountList() {
       name:  String(r[1] || ''),
       type:  String(r[2] || ''),
       notes: String(r[3] || ''),
+      cdPrincipal:     r[4] === undefined || r[4] === '' ? null : Number(r[4]),
+      // Stored as forced text (see saveAccount) so it always round-trips as
+      // the exact YYYY-MM-DD it was written as, never a locale-formatted date.
+      cdOpenDate:      String(r[5] || '').replace(/^'/, ''),
+      cdTermMonths:    r[6] === undefined || r[6] === '' ? null : Number(r[6]),
+      cdApy:           r[7] === undefined || r[7] === '' ? null : Number(r[7]),
+      cdMonthsAccrued: Number(r[8]) || 0,
     }))
 }
 
-export async function saveAccount({ code, name, type, notes, editRow }) {
+export async function saveAccount({ code, name, type, notes, editRow, cd }) {
+  // The leading apostrophe forces Sheets to store the open date as literal
+  // text instead of auto-parsing it into a date cell — otherwise, once
+  // consoleFormatSpreadsheet() applies a display format to the column, reads
+  // come back as the locale-formatted string (e.g. "1/15/2026") instead of
+  // the YYYY-MM-DD accrueCdInterest()'s parseIsoDate() expects.
+  const cdCols = type === 'CD' && cd
+    ? [cd.principal ?? '', cd.openDate ? `'${cd.openDate}` : '', cd.termMonths ?? '', cd.apy ?? '', cd.monthsAccrued ?? 0]
+    : ['', '', '', '', '']
+  const row = [code, name, type || '', notes || '', ...cdCols]
   if (editRow) {
-    await writeRange(`${TAB.ACCOUNTS}!A${editRow}:D${editRow}`,
-      [[code, name, type || '', notes || '']])
+    await writeRange(`${TAB.ACCOUNTS}!A${editRow}:I${editRow}`, [row])
   } else {
-    await appendRows(TAB.ACCOUNTS, [[code, name, type || '', notes || '']])
+    await appendRows(TAB.ACCOUNTS, [row])
   }
   return { ok: true }
 }
@@ -674,6 +692,20 @@ function kickOffAutoFormatting(sheets) {
   }
 }
 
+// Runs CD interest accrual at most once per app session. Runs in the
+// background — never blocks the setup check, and a failure just means it's
+// retried on the next consoleCheckSetupNeeded() call (accrueCdInterest is
+// idempotent per month, so retrying is always safe).
+let _cdAccrualCheckedThisSession = false
+function kickOffCdInterestAccrual() {
+  if (_cdAccrualCheckedThisSession) return
+  _cdAccrualCheckedThisSession = true
+  accrueCdInterest().catch(err => {
+    console.error('CD interest accrual failed:', err.message)
+    _cdAccrualCheckedThisSession = false // allow a retry on the next check
+  })
+}
+
 export async function consoleCheckSetupNeeded() {
   try {
     const data = await apiGet('')
@@ -686,6 +718,7 @@ export async function consoleCheckSetupNeeded() {
     // after the budget wizard completes.
     const setupNeeded = yearTabs.length === 0
     if (!setupNeeded) {
+      kickOffCdInterestAccrual()
       kickOffFundAllocationsMigration()
       kickOffAutoFormatting(sheets)
     }
@@ -987,13 +1020,23 @@ export async function consoleListFundsWithBalances() {
 
 export async function consoleSaveFund(payload) {
   // Look up the existing row by code so this overwrites in place rather
-  // than appending a duplicate fund (mirrors consoleSaveAccount below).
+  // than appending a duplicate fund (mirrors consoleSaveAccount above).
   const existing = await readRange(`${TAB.FUNDS}!A2:A`).catch(() => [])
-  const idx = existing.findIndex(r => String(r[0] || '').toUpperCase() === String(payload.code).toUpperCase())
+  let code = payload.code ? String(payload.code).toUpperCase() : ''
+  const idx = code ? existing.findIndex(r => String(r[0] || '').toUpperCase() === code) : -1
   const editRow = idx >= 0 ? idx + 2 : null
 
+  if (!code) {
+    // New fund — generate one. The first Unrestricted fund reserves FUND-GEN,
+    // which reporting/review logic defaults to as "the" operating fund.
+    const wantsGeneral = String(payload.type || '').toLowerCase() === 'unrestricted'
+    code = (wantsGeneral && !existing.some(r => String(r[0] || '').toUpperCase() === 'FUND-GEN'))
+      ? 'FUND-GEN'
+      : uniqueCode('FUND-' + slugCode(payload.name, 16), existing.map(r => r[0]))
+  }
+
   const result = await saveFund({
-    code:    payload.code,
+    code,
     name:    payload.name,
     type:    payload.type || 'Designated',
     editRow,
@@ -1002,9 +1045,9 @@ export async function consoleSaveFund(payload) {
   const allocations = (Array.isArray(payload.allocations) && payload.allocations.length)
     ? payload.allocations
     : [{ account: 'CHECKING', startingBalance: 0 }]
-  await replaceFundAllocations(payload.code, allocations)
+  await replaceFundAllocations(code, allocations)
 
-  return result
+  return { ...result, code }
 }
 
 // Restricted/Designated/Unrestricted totals, each broken down by account —
@@ -1090,6 +1133,22 @@ export async function consoleRecordTransfer(fromAccount, toAccount, fundCode, to
 
 // ── Accounts ──────────────────────────────────────────────────
 
+// Codes are internal keys the user never types — generated here from the
+// name so CHECKING/FUND-GEN (relied on throughout reconciliation and
+// reporting as default/lookup keys) stay stable and predictable.
+function slugCode(name, maxLen = 20) {
+  const slug = String(name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  return slug.slice(0, maxLen) || 'ITEM'
+}
+
+function uniqueCode(base, existingCodes) {
+  const taken = new Set(existingCodes.map(c => String(c).toUpperCase()))
+  if (!taken.has(base)) return base
+  let i = 2
+  while (taken.has(`${base}_${i}`)) i++
+  return `${base}_${i}`
+}
+
 export async function consoleListAccounts() {
   return getAccountList()
 }
@@ -1098,19 +1157,52 @@ export async function consoleSaveAccount(payload, originalCode) {
   // When editing an existing account, Console.html passes the original code
   // as the second argument. Look up the row so saveAccount overwrites in place
   // rather than appending a duplicate.
+  const accounts = await getAccountList()
   let editRow = null
+  let code = payload.code ? String(payload.code).toUpperCase() : ''
   if (originalCode) {
-    const accounts = await getAccountList()
     const existing = accounts.find(a => a.code === String(originalCode).toUpperCase())
     if (existing) editRow = existing.sheetRow
+    if (!code) code = String(originalCode).toUpperCase()
   }
-  return saveAccount({
-    code:    payload.code,
+  if (!code) {
+    // New account — generate one. The first Checking-type account reserves
+    // the CHECKING code that balance/reconciliation logic defaults to.
+    const wantsChecking = String(payload.type || '').toLowerCase() === 'checking'
+    code = (wantsChecking && !accounts.some(a => a.code === 'CHECKING'))
+      ? 'CHECKING'
+      : uniqueCode(slugCode(payload.name), accounts.map(a => a.code))
+  }
+
+  // CD terms: use whatever the caller sent, but if this is an edit of an
+  // existing CD, preserve monthsAccrued unless the caller explicitly set it
+  // (the UI never does — only accrueCdInterest()'s own direct saveAccount()
+  // call does). Silently resetting it to 0 here would make the next accrual
+  // run re-post interest that was already paid out.
+  const existingForCd = editRow ? accounts.find(a => a.sheetRow === editRow) : null
+  let cd = null
+  if (payload.cd) {
+    cd = { ...payload.cd }
+    if (cd.monthsAccrued == null && existingForCd) cd.monthsAccrued = existingForCd.cdMonthsAccrued
+  } else if (existingForCd && existingForCd.type === 'CD') {
+    cd = {
+      principal:     existingForCd.cdPrincipal,
+      openDate:      existingForCd.cdOpenDate,
+      termMonths:    existingForCd.cdTermMonths,
+      apy:           existingForCd.cdApy,
+      monthsAccrued: existingForCd.cdMonthsAccrued,
+    }
+  }
+
+  const result = await saveAccount({
+    code,
     name:    payload.name,
     type:    payload.type || '',
     notes:   payload.notes || '',
     editRow,
+    cd,
   })
+  return { ...result, code }
 }
 
 export async function consoleDeleteAccount(code) {
@@ -1125,6 +1217,125 @@ export async function consoleDeleteAccount(code) {
     }
   }])
   return { ok: true }
+}
+
+// ── CD interest accrual ─────────────────────────────────────────
+// CDs post real monthly "Interest Income" transactions (same as any other
+// activity) rather than being a purely computed overlay, so they show up in
+// P&L/YTD reports and reconciliation automatically. cdMonthsAccrued on the
+// account row is the append-only watermark that makes this idempotent —
+// re-running only ever posts months between it and today, capped at
+// cdTermMonths (maturity), and is never rewound.
+
+function parseIsoDate(s) {
+  const m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (!m) return null
+  return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+}
+
+function addMonths(date, n) {
+  const d = new Date(date.getFullYear(), date.getMonth() + n, date.getDate())
+  return d
+}
+
+// Full calendar months completed between two dates (never negative).
+function monthsBetween(from, to) {
+  let months = (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth())
+  if (to.getDate() < from.getDate()) months--
+  return Math.max(0, months)
+}
+
+// APY (e.g. 4.5 for 4.5%) -> effective monthly rate, compounded monthly.
+function monthlyRateFromApy(apy) {
+  return Math.pow(1 + Number(apy) / 100, 1 / 12) - 1
+}
+
+// Splits `total` across fund weights, rounding to cents while keeping the
+// parts summing exactly to `total` (remainder absorbed by the last fund).
+function splitProportional(total, weights) {
+  const sumWeights = weights.reduce((s, w) => s + w.weight, 0)
+  if (sumWeights <= 0) return []
+  const parts = weights.map(w => Math.round(total * (w.weight / sumWeights) * 100) / 100)
+  const drift = Math.round((total - parts.reduce((s, p) => s + p, 0)) * 100) / 100
+  if (parts.length) parts[parts.length - 1] = Math.round((parts[parts.length - 1] + drift) * 100) / 100
+  return weights.map((w, i) => ({ fundCode: w.fundCode, amount: parts[i] })).filter(p => p.amount !== 0)
+}
+
+// Current balance of each fund's allocation to a given account, from the
+// same startingBalance-minus-categorized-activity math consoleListFundsWithBalances
+// uses — needed so multi-fund CDs split interest in proportion to who actually
+// owns the money, not just evenly.
+async function getFundBalancesForAccount(accountCode) {
+  const [allocations, txnRows] = await Promise.all([
+    getAllFundAllocations(),
+    readRange(`${TAB.TRANSACTIONS}!A2:L`).catch(() => []),
+  ])
+  const activity = {}
+  txnRows.forEach(row => {
+    if (String(row[TXN.STATUS - 1]) !== 'Categorized') return
+    const code = String(row[TXN.CATEGORY - 1] || '')
+    if (!code.startsWith('FUND-')) return
+    const account = String(row[TXN.ACCOUNT - 1] || '').trim() || 'CHECKING'
+    if (account !== accountCode) return
+    activity[code] = (activity[code] || 0) + (Number(row[TXN.AMOUNT - 1]) || 0)
+  })
+  return allocations
+    .filter(a => a.accountCode === accountCode)
+    .map(a => ({ fundCode: a.fundCode, balance: a.startingBalance - (activity[a.fundCode] || 0) }))
+    .filter(f => f.balance > 0)
+}
+
+export async function accrueCdInterest() {
+  const accounts = await getAccountList()
+  const cds = accounts.filter(a =>
+    a.type === 'CD' && a.cdPrincipal > 0 && a.cdTermMonths > 0 && a.cdApy != null && a.cdOpenDate)
+
+  let postedCount = 0
+  for (const acct of cds) {
+    const openDate = parseIsoDate(acct.cdOpenDate)
+    if (!openDate) continue
+    const monthsElapsed = Math.min(acct.cdTermMonths, monthsBetween(openDate, new Date()))
+    const alreadyAccrued = acct.cdMonthsAccrued || 0
+    if (monthsElapsed <= alreadyAccrued) continue // fully caught up, or already matured
+
+    const rate = monthlyRateFromApy(acct.cdApy)
+    const fundBalances = await getFundBalancesForAccount(acct.code)
+    const weights = fundBalances.length
+      ? fundBalances.map(f => ({ fundCode: f.fundCode, weight: f.balance }))
+      : [{ fundCode: 'FUND-GEN', weight: 1 }] // no allocation on record — best-effort fallback
+
+    const rows = []
+    const now = new Date().toLocaleDateString('en-US')
+    for (let m = alreadyAccrued + 1; m <= monthsElapsed; m++) {
+      const valueBefore = acct.cdPrincipal * Math.pow(1 + rate, m - 1)
+      const valueAfter   = acct.cdPrincipal * Math.pow(1 + rate, m)
+      const interest = Math.round((valueAfter - valueBefore) * 100) / 100
+      if (interest <= 0) continue
+      const postDate = addMonths(openDate, m).toLocaleDateString('en-US')
+      for (const { fundCode, amount } of splitProportional(interest, weights)) {
+        const fundName = await lookupCategoryName(fundCode)
+        rows.push([
+          postDate, `Interest Income (CD, month ${m} of ${acct.cdTermMonths})`, '', -amount,
+          fundCode, fundName, STATUS.CATEGORIZED, 1, 'CD Interest', now,
+          `CD-${acct.code}-M${m}`, acct.code,
+        ])
+      }
+    }
+    if (rows.length) {
+      await appendRows(TAB.TRANSACTIONS, rows)
+      postedCount += rows.length
+    }
+    await saveAccount({
+      code: acct.code, name: acct.name, type: acct.type, notes: acct.notes, editRow: acct.sheetRow,
+      cd: { principal: acct.cdPrincipal, openDate: acct.cdOpenDate, termMonths: acct.cdTermMonths,
+        apy: acct.cdApy, monthsAccrued: monthsElapsed },
+    })
+  }
+  return { ok: true, postedCount, checked: cds.length }
+}
+
+export async function consoleAccrueCdInterest() {
+  return accrueCdInterest()
 }
 
 // ── Reconciliation ────────────────────────────────────────────
@@ -1271,6 +1482,29 @@ export async function createSpreadsheet(name) {
     throw new Error(`Failed to create Google Sheet (${res.status}): ${text}`)
   }
   return (await res.json()).spreadsheetId
+}
+
+// Moves a budget's spreadsheet to Drive trash (not a permanent delete —
+// recoverable from Drive's trash like the Sheets UI's own delete button).
+// Only works under the drive.file scope for spreadsheets this app created
+// via createSpreadsheet(); anything added via "Add Existing" before that
+// scope was granted will 403 here — callers should treat that as non-fatal
+// and fall back to just removing the local budget entry.
+export async function deleteSpreadsheetFile(fileId) {
+  const token = await _getAccessToken()
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization:  `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ trashed: true }),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!res.ok && res.status !== 404) {
+    const text = await res.text()
+    throw new Error(`Failed to delete spreadsheet file (${res.status}): ${text}`)
+  }
 }
 
 // Validate that a spreadsheet ID is accessible and return its title.
@@ -1458,13 +1692,18 @@ export async function consoleFormatSpreadsheet() {
     }
   }
 
-  // ── Accounts ──
+  // ── Accounts ── (E—I are CD terms, blank for every non-CD account. CD
+  // Open Date is stored as forced text — see saveAccount() — so it's left
+  // unformatted here rather than given FMT_DATE, which only affects real
+  // date-typed cells.)
   const accounts = byTitle[TAB.ACCOUNTS]
   if (accounts) {
-    await ensureHeaderText(TAB.ACCOUNTS, ['Code', 'Name', 'Type', 'Notes'])
+    await ensureHeaderText(TAB.ACCOUNTS,
+      ['Code', 'Name', 'Type', 'Notes', 'CD Principal', 'CD Open Date', 'CD Term (mo)', 'CD APY %', 'CD Months Accrued'])
     requests.push(
-      ...fmtHeaderRequests(accounts.sheetId, 1, 4),
-      ...fmtColumnWidthRequests(accounts.sheetId, [120, 200, 140, 220]),
+      ...fmtHeaderRequests(accounts.sheetId, 1, 9),
+      ...fmtColumnWidthRequests(accounts.sheetId, [120, 200, 140, 220, 110, 110, 100, 90, 130]),
+      fmtNumberFormatRequest(accounts.sheetId, 4, 1, FMT_CURRENCY),
     )
   }
 
@@ -1525,9 +1764,8 @@ export async function consoleFirstTimeSetup()   { return { ok: true } }
 export async function consoleApplyColorCoding() { return consoleFormatSpreadsheet() }
 export async function consoleShowAllTabs()      { return { ok: true, shown: 0 } }
 export async function consoleHideUtilityTabs()  { return { ok: true, hidden: 0 } }
-export async function consoleSetGoLiveMonth()   { return { ok: true } }
 export async function consoleGetSettingsState() {
-  return { goLive: null, buildVersion: null, hiddenCount: 0 }
+  return { buildVersion: null, hiddenCount: 0 }
 }
 export async function consoleRefreshReadme()    { return { ok: true } }
 export async function showImportSidebar()       { return { ok: true } }

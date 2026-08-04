@@ -9,12 +9,15 @@
   <title>Simple Church Budget</title>
   <link rel="stylesheet" href="./app.css">
   <style>
-    /* Safe area padding for notch / home bar */
-    body {
-      padding-top:    env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-      padding-left:   env(safe-area-inset-left);
-      padding-right:  env(safe-area-inset-right);
+    /* Safety net on very narrow viewports: keep the title on one line next
+       to the icon instead of wrapping (which would also grow .titlebar past
+       its 44px height, since flex items don't shrink below wrapped content
+       by default). */
+    .titlebar-title {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
     }
   </style>
 </head>

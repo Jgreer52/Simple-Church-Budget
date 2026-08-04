@@ -147,10 +147,19 @@ export async function initialize() {
       },
 
       remove: async (id) => {
+        let driveDeleted = false
+        let warning = null
+        try {
+          await sheets.deleteSpreadsheetFile(id)
+          driveDeleted = true
+        } catch (err) {
+          warning = `Removed from the app, but couldn't delete the Google Sheet file itself (${err.message}). ` +
+            `This usually means it was added before Drive permission was granted — delete it manually in Google Sheets if you want it fully gone.`
+        }
         try {
           await budgets.removeBudget(id)
           if (sheets.getActiveSpreadsheetId() === id) sheets.setActiveSpreadsheetId(null)
-          return { ok: true }
+          return { ok: true, driveDeleted, warning }
         } catch (err) {
           return { ok: false, error: err.message }
         }

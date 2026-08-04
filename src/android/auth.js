@@ -9,7 +9,7 @@
 import { Browser } from '@capacitor/browser'
 import { App } from '@capacitor/app'
 import { Preferences } from '@capacitor/preferences'
-import { GOOGLE_CLOUD, ANDROID_OAUTH } from '../shared/constants.js'
+import { ANDROID_OAUTH } from '../shared/constants.js'
 
 const TOKEN_KEY = 'google_tokens'
 
@@ -119,7 +119,7 @@ export async function startOAuthFlow() {
   authUrl.searchParams.set('client_id',             ANDROID_OAUTH.CLIENT_ID)
   authUrl.searchParams.set('redirect_uri',          ANDROID_OAUTH.REDIRECT_URI)
   authUrl.searchParams.set('response_type',         'code')
-  authUrl.searchParams.set('scope',                 GOOGLE_CLOUD.SCOPES.join(' '))
+  authUrl.searchParams.set('scope',                 ANDROID_OAUTH.SCOPES.join(' '))
   authUrl.searchParams.set('state',                 state)
   authUrl.searchParams.set('code_challenge',        challenge)
   authUrl.searchParams.set('code_challenge_method', 'S256')

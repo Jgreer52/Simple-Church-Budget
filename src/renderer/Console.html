@@ -658,10 +658,6 @@
   <h1 id="fund-edit-title">Edit Fund</h1>
   <div id="fund-edit-err"></div>
   <div class="field">
-    <label>Fund Code <span style="color:#80868b;">(e.g. FUND-YOUTH)</span></label>
-    <input type="text" id="fe-code" placeholder="FUND-NEWFUND">
-  </div>
-  <div class="field">
     <label>Fund Name</label>
     <input type="text" id="fe-name" placeholder="Youth Fund">
   </div>
@@ -697,16 +693,43 @@
   <h1 id="account-edit-title">Edit Account</h1>
   <div id="account-edit-err"></div>
   <div class="field">
-    <label>Account Code <span style="color:#80868b;">(short identifier, e.g. SAVINGS)</span></label>
-    <input type="text" id="ae-code" placeholder="SAVINGS">
-  </div>
-  <div class="field">
     <label>Account Name</label>
     <input type="text" id="ae-name" placeholder="e.g. Main Savings Account">
   </div>
   <div class="field">
-    <label>Type <span style="color:#80868b;">(e.g. Checking, Investment, CD, Savings)</span></label>
-    <input type="text" id="ae-type" placeholder="Investment">
+    <label>Type</label>
+    <select id="ae-type" onchange="onAccountEditorTypeChange()">
+      <option value="Checking">Checking</option>
+      <option value="Savings">Savings</option>
+      <option value="Investment">Investment</option>
+      <option value="CD">CD</option>
+      <option value="Other">Other</option>
+    </select>
+  </div>
+  <div id="ae-cd-fields" style="display:none;">
+    <div style="display:flex; gap:12px;">
+      <div class="field" style="flex:1;">
+        <label>Starting Amount ($)</label>
+        <input type="number" step="0.01" min="0" id="ae-cd-principal" placeholder="10000.00">
+      </div>
+      <div class="field" style="flex:1;">
+        <label>Open Date</label>
+        <input type="date" id="ae-cd-open-date">
+      </div>
+    </div>
+    <div style="display:flex; gap:12px;">
+      <div class="field" style="flex:1;">
+        <label>Term (months)</label>
+        <input type="number" step="1" min="1" id="ae-cd-term" placeholder="12">
+        <div class="hint" style="font-size:11px; color:#80868b; margin-top:4px;">e.g. 12 for a 1-year CD, 60 for a 5-year CD.</div>
+      </div>
+      <div class="field" style="flex:1;">
+        <label>Interest Rate (APY %)</label>
+        <input type="number" step="0.01" min="0" id="ae-cd-apy" placeholder="4.50">
+        <div class="hint" style="font-size:11px; color:#80868b; margin-top:4px;">The APY on your CD paperwork. Compounds monthly.</div>
+      </div>
+    </div>
+    <div id="ae-cd-status" style="font-size:12px; color:#5f6368; margin:-8px 0 16px;"></div>
   </div>
   <div class="field">
     <label>Notes <span style="color:#80868b;">(optional)</span></label>
@@ -804,19 +827,28 @@
   <button class="secondary" onclick="settingsShowAllTabs()">Show All Tabs</button>
   <button class="secondary" onclick="settingsHideUtilityTabs()">Hide Utility Tabs Again</button>
 
-  <h2>Go-Live Month</h2>
+  <h2>Setup Wizard</h2>
   <p style="color:#5f6368; font-size:12px;">
-    The earliest month the script will write to. Pre-go-live data is read-only.
+    Walk through guided setup again to add more accounts, funds, or a new
+    budget year. Existing data is untouched — anything skipped or already
+    saved just won't be re-created.
   </p>
-  <div class="field">
-    <label>Year-Month (YYYY-MM)</label>
-    <input type="text" id="set-golive" placeholder="YYYY-MM">
-  </div>
-  <button class="secondary" onclick="settingsSetGoLive()">Save Go-Live Month</button>
+  <button class="secondary" onclick="settingsRerunWizard()">Re-run Setup Wizard</button>
+
+  <h2>Budgets</h2>
+  <p style="color:#5f6368; font-size:12px;">
+    Switch to a different budget, or permanently delete one you no longer need.
+  </p>
+  <button class="secondary" onclick="settingsManageBudgets()">Manage Budgets</button>
 
   <h2>Maintenance</h2>
   <button class="secondary" onclick="settingsApplyColors()">Apply Color Coding</button>
   <button class="secondary" onclick="settingsRefreshReadme()">Refresh README Tab</button>
+  <button class="secondary" onclick="settingsAccrueCdInterest()">Recalculate CD Interest</button>
+  <p style="color:#5f6368; font-size:12px; margin-top:-8px;">
+    CD interest posts automatically each time the app opens. Use this if you
+    just added a CD and want its interest caught up right away.
+  </p>
 
   <h2>Build</h2>
   <div style="font-size:12px; color:#5f6368;">
@@ -1400,15 +1432,23 @@
   function loadFunds() {
     document.getElementById('funds-err').innerHTML = '';
     document.getElementById('funds-list').innerHTML = '<div class="loading">Loading…</div>';
-    google.script.run
-      .withSuccessHandler(renderFunds)
-      .withFailureHandler(function(e) {
-        document.getElementById('funds-list').innerHTML = '';
-        document.getElementById('funds-err').innerHTML =
-          '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
-      })
-      .consoleListFundsWithBalances();
+    ensureAccountsLoaded(function() {
+      google.script.run
+        .withSuccessHandler(renderFunds)
+        .withFailureHandler(function(e) {
+          document.getElementById('funds-list').innerHTML = '';
+          document.getElementById('funds-err').innerHTML =
+            '<div class="err-banner">' + escapeHtml(errMsg(e)) + '</div>';
+        })
+        .consoleListFundsWithBalances();
+    });
     loadFundOverview();
+  }
+
+  // Account codes are internal keys — always show the account's name.
+  function acctName(code) {
+    var a = (accountsCache || []).find(function(x) { return x.code === code; });
+    return a ? a.name : code;
   }
 
   function loadFundOverview() {
@@ -1471,9 +1511,9 @@
       var allocs = f.allocations || [];
       var breakdown = allocs.length > 1 ? allocs.map(function(a) {
         return '<div style="display:flex; justify-content:space-between; font-size:11px; color:#80868b;">' +
-          '<span>' + escapeHtml(a.account) + '</span><span>' + escapeHtml(formatMoney(a.balance)) + '</span></div>';
+          '<span>' + escapeHtml(acctName(a.account)) + '</span><span>' + escapeHtml(formatMoney(a.balance)) + '</span></div>';
       }).join('') : '';
-      var acctText = allocs.length === 1 ? allocs[0].account : (allocs.length + ' accounts');
+      var acctText = allocs.length === 1 ? acctName(allocs[0].account) : (allocs.length + ' accounts');
       var meta = (f.type || '') + ' • ' + acctText;
       return '<button class="fund-row" onclick="openFundEditor(' + i + ')" style="flex-direction:column; align-items:stretch;">' +
         '<div style="display:flex; justify-content:space-between; width:100%;">' +
@@ -1490,19 +1530,19 @@
   /* Cache of accounts to populate the fund editor's per-row account dropdowns */
   var accountsCache = null;
 
+  var editingFundOriginalCode = null;
+
   function openFundEditor(idx) {
     document.getElementById('fund-edit-err').innerHTML = '';
     var f = (idx != null && fundsCache) ? fundsCache[idx] : null;
     if (f) {
+      editingFundOriginalCode = f.code;
       document.getElementById('fund-edit-title').textContent = 'Edit ' + f.name;
-      document.getElementById('fe-code').value = f.code;
-      document.getElementById('fe-code').readOnly = true;
       document.getElementById('fe-name').value = f.name;
       document.getElementById('fe-type').value = f.type || 'Designated';
     } else {
+      editingFundOriginalCode = null;
       document.getElementById('fund-edit-title').textContent = 'Add Fund';
-      document.getElementById('fe-code').value = 'FUND-';
-      document.getElementById('fe-code').readOnly = false;
       document.getElementById('fe-name').value = '';
       document.getElementById('fe-type').value = 'Designated';
     }
@@ -1534,7 +1574,7 @@
     ensureAccountsLoaded(function() {
       sel.innerHTML = accountsCache.map(function(a) {
         return '<option value="' + escapeAttr(a.code) + (a.code === prior ? '" selected="selected"' : '"') + '>' +
-          escapeHtml(a.code + ' — ' + a.name) + '</option>';
+          escapeHtml(a.name) + '</option>';
       }).join('');
     });
   }
@@ -1547,7 +1587,7 @@
     var accountOptions = (accountsCache || []).map(function(a) {
       return '<option value="' + escapeAttr(a.code) +
         (a.code === (selectedAccount || 'CHECKING') ? '" selected="selected"' : '"') + '>' +
-        escapeHtml(a.code + ' — ' + a.name) + '</option>';
+        escapeHtml(a.name) + '</option>';
     }).join('');
     row.innerHTML =
       '<select class="fe-alloc-account" style="flex:2; padding:8px;">' + accountOptions + '</select>' +
@@ -1570,7 +1610,7 @@
       }
     );
     var payload = {
-      code: document.getElementById('fe-code').value.trim().toUpperCase(),
+      code: editingFundOriginalCode || '',
       name: document.getElementById('fe-name').value.trim(),
       type: document.getElementById('fe-type').value,
       allocations: allocations,
@@ -1621,7 +1661,7 @@
           '<div class="name">' + escapeHtml(a.name) +
             (isChecking ? ' <span style="color:#1a73e8;font-size:11px;font-weight:600;">★ checking</span>' : '') +
           '</div>' +
-          '<div class="meta">' + escapeHtml(a.code + ' • ' + typeText) + '</div>' +
+          '<div class="meta">' + escapeHtml(typeText) + '</div>' +
         '</div>' +
       '</button>';
     }).join('');
@@ -1635,33 +1675,79 @@
     if (a) {
       editingAccountOriginalCode = a.code;
       document.getElementById('account-edit-title').textContent = 'Edit ' + a.name;
-      document.getElementById('ae-code').value = a.code;
-      document.getElementById('ae-code').readOnly = (a.code === 'CHECKING'); // protect reserved code
       document.getElementById('ae-name').value = a.name;
-      document.getElementById('ae-type').value = a.type || '';
+      document.getElementById('ae-type').value = a.type || 'Checking';
       document.getElementById('ae-notes').value = a.notes || '';
       document.getElementById('ae-delete').style.display = (a.code === 'CHECKING') ? 'none' : '';
+      document.getElementById('ae-cd-principal').value = a.cdPrincipal != null ? a.cdPrincipal : '';
+      document.getElementById('ae-cd-open-date').value = a.cdOpenDate || '';
+      document.getElementById('ae-cd-term').value = a.cdTermMonths != null ? a.cdTermMonths : '';
+      document.getElementById('ae-cd-apy').value = a.cdApy != null ? a.cdApy : '';
+      renderCdStatus(a);
     } else {
       editingAccountOriginalCode = null;
       document.getElementById('account-edit-title').textContent = 'Add Account';
-      document.getElementById('ae-code').value = '';
-      document.getElementById('ae-code').readOnly = false;
       document.getElementById('ae-name').value = '';
-      document.getElementById('ae-type').value = '';
+      document.getElementById('ae-type').value = 'Checking';
       document.getElementById('ae-notes').value = '';
       document.getElementById('ae-delete').style.display = 'none';
+      document.getElementById('ae-cd-principal').value = '';
+      document.getElementById('ae-cd-open-date').value = '';
+      document.getElementById('ae-cd-term').value = '';
+      document.getElementById('ae-cd-apy').value = '';
+      document.getElementById('ae-cd-status').innerHTML = '';
     }
+    onAccountEditorTypeChange();
     goto('account-edit');
+  }
+
+  function onAccountEditorTypeChange() {
+    var isCd = document.getElementById('ae-type').value === 'CD';
+    document.getElementById('ae-cd-fields').style.display = isCd ? '' : 'none';
+  }
+
+  // Read-only preview computed the same way accrueCdInterest() does server
+  // side — lets the treasurer see current value/maturity without waiting for
+  // the next accrual run.
+  function renderCdStatus(a) {
+    var el = document.getElementById('ae-cd-status');
+    if (a.type !== 'CD' || !a.cdPrincipal || !a.cdTermMonths || a.cdApy == null || !a.cdOpenDate) {
+      el.innerHTML = '';
+      return;
+    }
+    var openDate = new Date(a.cdOpenDate + 'T00:00:00');
+    var maturity = new Date(openDate);
+    maturity.setMonth(maturity.getMonth() + a.cdTermMonths);
+    var monthsAccrued = a.cdMonthsAccrued || 0;
+    var rate = Math.pow(1 + a.cdApy / 100, 1 / 12) - 1;
+    var currentValue = a.cdPrincipal * Math.pow(1 + rate, monthsAccrued);
+    var matured = monthsAccrued >= a.cdTermMonths;
+    el.innerHTML = 'Current value: ' + escapeHtml(formatMoney(currentValue)) +
+      ' &middot; Matures ' + maturity.toLocaleDateString('en-US') +
+      (matured ? ' &middot; <strong style="color:#c5221f;">Matured — renew or withdraw</strong>' : '');
   }
 
   function saveAccount() {
     document.getElementById('account-edit-err').innerHTML = '';
+    var type = document.getElementById('ae-type').value;
     var payload = {
-      code: document.getElementById('ae-code').value.trim().toUpperCase(),
+      code: editingAccountOriginalCode || '',
       name: document.getElementById('ae-name').value.trim(),
-      type: document.getElementById('ae-type').value.trim(),
+      type: type,
       notes: document.getElementById('ae-notes').value.trim(),
     };
+    if (type === 'CD') {
+      var principal = Number(document.getElementById('ae-cd-principal').value);
+      var openDate = document.getElementById('ae-cd-open-date').value;
+      var term = Number(document.getElementById('ae-cd-term').value);
+      var apy = Number(document.getElementById('ae-cd-apy').value);
+      if (!principal || !openDate || !term || !(apy >= 0)) {
+        document.getElementById('account-edit-err').innerHTML =
+          '<div class="err-banner">CD accounts need a starting amount, open date, term, and interest rate.</div>';
+        return;
+      }
+      payload.cd = { principal: principal, openDate: openDate, termMonths: term, apy: apy };
+    }
     document.getElementById('ae-save').disabled = true;
     google.script.run
       .withSuccessHandler(function() {
@@ -1678,9 +1764,10 @@
   }
 
   function deleteAccount() {
-    var code = document.getElementById('ae-code').value.trim().toUpperCase();
+    var code = editingAccountOriginalCode;
     if (!code) return;
-    if (!confirm('Delete account "' + code + '"? This cannot be undone.')) return;
+    var name = document.getElementById('ae-name').value.trim() || code;
+    if (!confirm('Delete account "' + name + '"? This cannot be undone.')) return;
     document.getElementById('account-edit-err').innerHTML = '';
     google.script.run
       .withSuccessHandler(function() {
@@ -2910,7 +2997,6 @@
             document.getElementById('set-tabs-hidden').textContent = 'Hidden tabs: (empty)';
             return;
           }
-          document.getElementById('set-golive').value = state.goLive || '';
           document.getElementById('set-version').textContent = state.buildVersion || '(no version)';
           var hc = (state.hiddenCount === undefined || state.hiddenCount === null)
             ? '(unknown)' : state.hiddenCount;
@@ -2927,6 +3013,34 @@
           '<div class="err-banner">Couldn\'t load settings: ' + escapeHtml(errMsg(e)) + '</div>';
       })
       .consoleGetSettingsState();
+  }
+
+  function settingsAccrueCdInterest() {
+    showSettingsBusy();
+    google.script.run
+      .withSuccessHandler(function(r) {
+        showSettingsOk(r.postedCount
+          ? 'Posted ' + r.postedCount + ' interest transaction(s) across ' + r.checked + ' CD account(s).'
+          : 'No new interest due — ' + r.checked + ' CD account(s) already caught up.');
+      })
+      .withFailureHandler(handleSettingsErr)
+      .consoleAccrueCdInterest();
+  }
+
+  function settingsManageBudgets() {
+    if (typeof window.openBudgetManager === 'function') {
+      window.openBudgetManager();
+    } else {
+      handleSettingsErr(new Error('Budget management is not available in this build.'));
+    }
+  }
+
+  function settingsRerunWizard() {
+    if (typeof window.loadSetupWizard === 'function') {
+      window.loadSetupWizard();
+    } else {
+      handleSettingsErr(new Error('Setup wizard is not available in this build.'));
+    }
   }
 
   function settingsShowAllTabs() {
@@ -2949,17 +3063,6 @@
       })
       .withFailureHandler(handleSettingsErr)
       .consoleHideUtilityTabs();
-  }
-
-  function settingsSetGoLive() {
-    var v = document.getElementById('set-golive').value.trim();
-    showSettingsBusy();
-    google.script.run
-      .withSuccessHandler(function(r) {
-        showSettingsOk('Go-Live Month set to ' + r.goLive);
-      })
-      .withFailureHandler(handleSettingsErr)
-      .consoleSetGoLiveMonth(v);
   }
 
   function settingsApplyColors() {

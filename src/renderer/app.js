@@ -3,6 +3,7 @@
 // ============================================================
 
 import './app.css'
+import appIconUrl from './app-icon.png'
 
 const appEl = document.getElementById('app')
 let _cleanupMenuAction = null  // tracks native menu action listener across renderMainApp calls
@@ -109,13 +110,21 @@ async function renderMainApp(status) {
   appEl.innerHTML = `
     <div class="chrome">
       <div class="titlebar">
-        <span class="titlebar-title">⛪ Simple Church Budget</span>
+        <div class="titlebar-left">
+          <img src="${appIconUrl}" alt="" class="titlebar-icon">
+          <span class="titlebar-title">Simple Church Budget</span>
+        </div>
         <div class="titlebar-right">
           <span id="offline-badge" class="offline-badge" style="display:none;">● Offline</span>
           <span id="pending-badge" class="pending-badge" style="display:none;"></span>
-          <button id="sync-btn" class="sync-btn" title="Sync now">↻ Sync</button>
-          <span id="user-name" class="user-name"></span>
-          <button id="logout-btn" class="logout-btn">Sign out</button>
+          <button id="sync-btn" class="icon-btn" title="Sync now">↻</button>
+          <div class="header-menu">
+            <button id="menu-btn" class="icon-btn" title="Menu" aria-haspopup="true" aria-expanded="false">☰</button>
+            <div id="menu-dropdown" class="menu-dropdown" style="display:none;">
+              <div id="menu-user-name" class="menu-user-name"></div>
+              <button id="logout-btn" class="menu-logout-btn">Sign out</button>
+            </div>
+          </div>
         </div>
       </div>
       <div id="sync-bar" class="sync-bar" style="display:none;">
@@ -130,7 +139,7 @@ async function renderMainApp(status) {
   `
 
   if (status.user) {
-    document.getElementById('user-name').textContent = status.user.name || status.user.email
+    document.getElementById('menu-user-name').textContent = status.user.name || status.user.email
   }
 
   if (!status.online) document.getElementById('offline-badge').style.display = ''
@@ -144,12 +153,27 @@ async function renderMainApp(status) {
   document.getElementById('sync-btn').addEventListener('click', async () => {
     const btn = document.getElementById('sync-btn')
     btn.disabled = true
-    btn.textContent = '↻ Syncing…'
+    btn.classList.add('spinning')
     const result = await window.api.sync.now()
     btn.disabled = false
-    btn.textContent = '↻ Sync'
+    btn.classList.remove('spinning')
     if (!result.ok) showToast('Sync failed: ' + (result.error || 'Unknown error'), 'error')
     else showToast('Synced successfully', 'ok')
+  })
+
+  const menuBtn = document.getElementById('menu-btn')
+  const menuDropdown = document.getElementById('menu-dropdown')
+  menuBtn.addEventListener('click', (e) => {
+    e.stopPropagation()
+    const isOpen = menuDropdown.style.display !== 'none'
+    menuDropdown.style.display = isOpen ? 'none' : ''
+    menuBtn.setAttribute('aria-expanded', String(!isOpen))
+  })
+  document.addEventListener('click', (e) => {
+    if (!menuDropdown.contains(e.target) && e.target !== menuBtn) {
+      menuDropdown.style.display = 'none'
+      menuBtn.setAttribute('aria-expanded', 'false')
+    }
   })
 
   document.getElementById('logout-btn').addEventListener('click', async () => {
@@ -169,6 +193,8 @@ async function renderMainApp(status) {
     } else if (data.type === 'openBudget') {
       const st = await window.api.auth.status()
       renderMainApp(st)
+    } else if (data.type === 'manageBudgets') {
+      openBudgetManager()
     }
   })
 
@@ -236,32 +262,62 @@ async function routeToBudget(status) {
   }
 }
 
-function renderBudgetPicker(status, budgets) {
+function renderBudgetPicker(status, budgets, opts = {}) {
   const sorted = [...budgets].sort((a, b) =>
     (b.lastOpened || '').localeCompare(a.lastOpened || ''))
+  const canGoBack = !!opts.returnToConsole
 
   appEl.innerHTML = `
     <div class="login-wrap">
       <div class="login-card" style="max-width:520px; width:100%;">
         <div class="login-logo">📊</div>
-        <h1>Select a Budget</h1>
-        <p class="login-desc">Choose which budget to open.</p>
+        <h1>${canGoBack ? 'Manage Budgets' : 'Select a Budget'}</h1>
+        <p class="login-desc">${canGoBack ? 'Open, or permanently delete, a budget.' : 'Choose which budget to open.'}</p>
         <div id="budget-list" style="margin:20px 0; display:flex; flex-direction:column; gap:10px;">
           ${sorted.map(b => `
-            <div style="display:flex; align-items:center; gap:12px; padding:14px 16px;
-                        border:1px solid #e0e0e0; border-radius:10px; background:#fafafa;">
-              <div style="flex:1; min-width:0;">
-                <div style="font-weight:600; font-size:15px; color:#202124; white-space:nowrap;
-                            overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.name)}</div>
-                <div style="font-size:12px; color:#5f6368; margin-top:2px;">
-                  ${b.lastOpened ? 'Last opened ' + new Date(b.lastOpened).toLocaleDateString() : 'Never opened'}
+            <div class="budget-row" data-id="${escapeHtml(b.id)}" data-name="${escapeHtml(b.name)}"
+                 style="padding:14px 16px; border:1px solid #e0e0e0; border-radius:10px; background:#fafafa;">
+              <div style="display:flex; align-items:center; gap:12px;">
+                <div style="flex:1; min-width:0;">
+                  <div style="font-weight:600; font-size:15px; color:#202124; white-space:nowrap;
+                              overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.name)}</div>
+                  <div style="font-size:12px; color:#5f6368; margin-top:2px;">
+                    ${b.lastOpened ? 'Last opened ' + new Date(b.lastOpened).toLocaleDateString() : 'Never opened'}
+                  </div>
+                </div>
+                <button class="open-budget-btn login-btn"
+                        data-id="${escapeHtml(b.id)}"
+                        style="padding:8px 18px; font-size:14px; white-space:nowrap; min-width:90px; width:auto; flex-shrink:0;">
+                  Open →
+                </button>
+                <button class="delete-budget-btn"
+                        data-id="${escapeHtml(b.id)}"
+                        title="Delete this budget"
+                        style="padding:8px 10px; font-size:14px; background:none; border:1px solid #f4b8b3;
+                               color:#c5221f; border-radius:8px; cursor:pointer; flex-shrink:0;">
+                  🗑
+                </button>
+              </div>
+              <div class="delete-confirm" style="display:none; margin-top:12px; padding-top:12px; border-top:1px solid #e0e0e0;">
+                <p style="font-size:13px; color:#c5221f; margin-bottom:8px;">
+                  This permanently deletes the Google Sheet file too. Type <strong>${escapeHtml(b.name)}</strong> to confirm.
+                </p>
+                <input class="delete-confirm-input" type="text" autocomplete="off"
+                       style="width:100%; box-sizing:border-box; padding:8px 10px; font-size:14px;
+                              border:1px solid #c4c7c5; border-radius:6px; outline:none; margin-bottom:8px;">
+                <div style="display:flex; gap:8px;">
+                  <button class="delete-confirm-btn" disabled
+                          style="flex:1; padding:9px; font-size:13px; font-weight:600; background:#c5221f;
+                                 color:white; border:none; border-radius:6px; cursor:not-allowed; opacity:0.5;">
+                    Delete Permanently
+                  </button>
+                  <button class="delete-cancel-btn"
+                          style="padding:9px 14px; font-size:13px; background:#f1f3f4; color:#3c4043;
+                                 border:none; border-radius:6px; cursor:pointer;">
+                    Cancel
+                  </button>
                 </div>
               </div>
-              <button class="open-budget-btn login-btn"
-                      data-id="${escapeHtml(b.id)}"
-                      style="padding:8px 18px; font-size:14px; white-space:nowrap; min-width:90px; width:auto; flex-shrink:0;">
-                Open →
-              </button>
             </div>
           `).join('')}
         </div>
@@ -271,7 +327,15 @@ function renderBudgetPicker(status, budgets) {
                        color:#1a73e8; font-size:14px; font-weight:600; cursor:pointer;">
           + Create New Budget
         </button>
+        ${canGoBack ? `
+          <button id="back-to-console-from-picker"
+                  style="width:100%; padding:10px; background:transparent; border:none;
+                         color:#1a73e8; font-size:14px; cursor:pointer; text-decoration:underline; margin-top:8px;">
+            ← Back to Console
+          </button>
+        ` : ''}
         <div id="picker-err" style="display:none; margin-top:12px;"></div>
+        <div id="picker-warn" style="display:none; margin-top:12px;"></div>
       </div>
     </div>
   `
@@ -296,10 +360,76 @@ function renderBudgetPicker(status, budgets) {
     })
   })
 
+  appEl.querySelectorAll('.delete-budget-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('.budget-row')
+      row.querySelector('.delete-confirm').style.display = ''
+      row.querySelector('.delete-confirm-input').focus()
+    })
+  })
+
+  appEl.querySelectorAll('.delete-cancel-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const row = btn.closest('.budget-row')
+      row.querySelector('.delete-confirm').style.display = 'none'
+      row.querySelector('.delete-confirm-input').value = ''
+    })
+  })
+
+  appEl.querySelectorAll('.budget-row').forEach(row => {
+    const expectedName = row.dataset.name
+    const input = row.querySelector('.delete-confirm-input')
+    const confirmBtn = row.querySelector('.delete-confirm-btn')
+    input.addEventListener('input', () => {
+      const match = input.value === expectedName
+      confirmBtn.disabled = !match
+      confirmBtn.style.opacity = match ? '1' : '0.5'
+      confirmBtn.style.cursor = match ? 'pointer' : 'not-allowed'
+    })
+    confirmBtn.addEventListener('click', async () => {
+      if (input.value !== expectedName) return
+      confirmBtn.disabled = true
+      confirmBtn.textContent = 'Deleting…'
+      const result = await window.api.budgets.remove(row.dataset.id)
+      const errDiv  = document.getElementById('picker-err')
+      const warnDiv = document.getElementById('picker-warn')
+      if (!result || !result.ok) {
+        errDiv.innerHTML = `<div style="background:#fce8e6;border-radius:6px;padding:10px 12px;color:#c5221f;font-size:13px;">
+          ${escapeHtml((result && result.error) || 'Failed to delete budget')}
+        </div>`
+        errDiv.style.display = ''
+        confirmBtn.disabled = false
+        confirmBtn.textContent = 'Delete Permanently'
+        return
+      }
+      if (result.warning) {
+        warnDiv.innerHTML = `<div style="background:#fef7e0;border-radius:6px;padding:10px 12px;color:#8a6d00;font-size:13px;">
+          ${escapeHtml(result.warning)}
+        </div>`
+        warnDiv.style.display = ''
+      }
+      const remaining = await window.api.budgets.list().catch(() => [])
+      renderBudgetPicker(status, remaining, opts)
+    })
+  })
+
   document.getElementById('create-new-from-picker').addEventListener('click', () => {
     renderBudgetSetup(status, budgets)
   })
+
+  const backBtn = document.getElementById('back-to-console-from-picker')
+  if (backBtn) backBtn.addEventListener('click', () => renderMainApp(status))
 }
+
+// Reachable on demand (Electron File menu, Android Settings button) so
+// budgets can be reviewed/deleted even when there's only one, which the
+// startup router would otherwise auto-open without ever showing this screen.
+async function openBudgetManager() {
+  const status = await window.api.auth.status()
+  const budgets = await window.api.budgets.list().catch(() => [])
+  renderBudgetPicker(status, budgets, { returnToConsole: true })
+}
+window.openBudgetManager = openBudgetManager
 
 function renderBudgetSetup(status, existingBudgets) {
   appEl.innerHTML = `
@@ -937,6 +1067,13 @@ async function loadSetupWizard() {
     window.loadConsoleHtml = loadConsoleHtml
   }
 }
+
+// Exposed unconditionally (not just on error) so Console.html's Settings
+// screen can offer a "Re-run Setup Wizard" button — re-entering guided setup
+// this way is a pure client-side fragment swap, no Sheets data involved, so
+// it works regardless of whether consoleCheckSetupNeeded() already found a
+// year tab and routed straight to the console on boot.
+window.loadSetupWizard = loadSetupWizard
 
 // ── Console HTML loader ───────────────────────────────────────
 

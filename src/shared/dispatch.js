@@ -16,7 +16,6 @@ export function createDispatchers({ sheets, db }) {
       consoleFormatSpreadsheet:         () => sheets.consoleFormatSpreadsheet(),
       consoleShowAllTabs:               () => sheets.consoleShowAllTabs(),
       consoleHideUtilityTabs:           () => sheets.consoleHideUtilityTabs(),
-      consoleSetGoLiveMonth:            () => sheets.consoleSetGoLiveMonth(...args),
       consoleGetSettingsState:          () => sheets.consoleGetSettingsState(),
       consoleRefreshReadme:             () => sheets.consoleRefreshReadme(),
       showImportSidebar:                () => sheets.showImportSidebar(),
@@ -68,6 +67,7 @@ export function createDispatchers({ sheets, db }) {
       consoleDeleteAccount:             () => sheets.consoleDeleteAccount(...args),
       getAccountList:                   () => sheets.getAccountList(),
       saveAccount:                      () => sheets.saveAccount(...args),
+      consoleAccrueCdInterest:          () => sheets.consoleAccrueCdInterest(),
       // Reconciliation
       consoleListReconciliations:           () => sheets.consoleListReconciliations(),
       consoleCalculatedCheckingBalance:     () => sheets.consoleCalculatedCheckingBalance(...args),

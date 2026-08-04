@@ -16,6 +16,12 @@ export const GOOGLE_CLOUD = {
   REDIRECT_URI: 'http://127.0.0.1',
   SCOPES: [
     'https://www.googleapis.com/auth/spreadsheets',
+    // Narrow, per-file Drive scope — only grants access to spreadsheets this
+    // app creates itself (via createSpreadsheet), just enough to let
+    // deleteSpreadsheetFile() trash a budget's file when removed in-app.
+    // Spreadsheets added via "Add Existing" before this scope existed are
+    // NOT covered and must still be deleted manually in Google Sheets.
+    'https://www.googleapis.com/auth/drive.file',
     'https://www.googleapis.com/auth/userinfo.email',
     'https://www.googleapis.com/auth/userinfo.profile',
   ]
@@ -32,6 +38,11 @@ function _androidRedirectUri(clientId) {
 export const ANDROID_OAUTH = {
   CLIENT_ID:    GOOGLE_ANDROID_CLIENT_ID,
   REDIRECT_URI: _androidRedirectUri(GOOGLE_ANDROID_CLIENT_ID),
+  // Duplicated (not re-exported from GOOGLE_CLOUD) so Android code never
+  // needs to import GOOGLE_CLOUD, which carries the desktop client secret —
+  // bundlers can't tree-shake individual object properties, so importing
+  // GOOGLE_CLOUD at all would ship that secret inside the Android build.
+  SCOPES: GOOGLE_CLOUD.SCOPES,
 }
 
 // Keytar service name — where tokens are stored in the OS keychain
